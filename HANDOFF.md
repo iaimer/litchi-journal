@@ -1,5 +1,13 @@
 # 当前交接
 
+## 1.11.7 内部发布（2026-11-26）
+
+功能分支 `feat/gemini-preset-20261126` 与 `feat/tag-system-refine-20261126`（最新 `90f02af`）已合并并 squash 为主线 `bce6533`。版本升为 `1.11.7+56`，CHANGELOG 与 PLAN 已同步。主要改动：AI 服务配置新增 Gemini 官方 OpenAI 兼容预设（`https://generativelanguage.googleapis.com/v1beta/openai`、`gemini-3.5-flash-lite`），精简预设列表为 OpenAI API、DeepSeek、阿里云百炼与 Gemini，并适配 `/v1beta/openai` 路径拼接；Flutter 与服务端默认标签体系精简为 5 领域 17 主题 4 方法（共 26 标签）；修复 `TagRepository.loadTagConfig()` 命中旧缓存后不再刷新服务端配置的问题，联网优先同步并在返回空配置时保护有效本地缓存。Flutter 静态分析、测试（含新增预设、默认标签与缓存同步回归）、服务端 206 项测试与构建、差异检查及独立规范／需求双评审均通过。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.11.7-内部发布版.apk`，65,354,255 字节，SHA-256 `d4ab17c97681fa9553992005a70171a24e3eff887708064e3a0039e57b906f0b`。包名 `com.example.litchi_journal_flutter`、versionCode 56、versionName `1.11.7`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。
+
+本机 Obsidian Vault 历史日记已先完整备份至 `/Users/yezi/Backups/litchi-vault-20261126`，随后迁移 `01.日记` 254 篇 / 474 行并同步 `.litchi-journal/tag-system.json` 与 `_Templates/标签规范.md`。PLG110 真机已初步验证 Gemini 预设与标签同步；`main` 已本地提交待推送，推送后 Mac mini 服务端需切回 `main` 拉取构建重启。
+
 ## 1.11.6 内部发布（2026-11-06）
 
 修复来源 `fix/happiness-tags-20261106` 的 `672a2b2` 已squash合并为主线 `39c499a`。版本升为 `1.11.6+55`，CHANGELOG与PLAN已同步。共用记录页在润色结果标签为空时保留原选择，小确幸、随手记和觉察一致；有合法AI标签时仍按原逻辑替换并保留隐藏标签。三项回归先失败后通过，完整1583项Flutter测试、静态分析、差异检查及独立规范／需求审查通过。升版只改版本与文档，内部Release已重新构建，包名、版本、原签名和包内CHANGELOG校验通过。构建有既有Kotlin插件兼容提示。

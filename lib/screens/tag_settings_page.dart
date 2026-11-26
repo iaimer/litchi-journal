@@ -6,8 +6,11 @@ import '../widgets/flora_expand.dart';
 
 import '../widgets/flora_icon.dart';
 
+import '../models/default_tag_config.dart';
 import '../models/tag_config.dart';
 import '../models/tag_settings.dart';
+import '../services/api_client.dart';
+import '../services/tag_repository.dart';
 import '../services/tag_settings_helper.dart';
 import '../services/tag_settings_repository.dart';
 import '../theme/app_theme.dart';
@@ -20,11 +23,13 @@ import '../widgets/flora_page_scaffold.dart';
 class TagSettingsPage extends StatefulWidget {
   final TagSettings initialSettings;
   final TagConfig tagConfig;
+  final TagRepository? tagRepository;
 
   const TagSettingsPage({
     super.key,
     required this.initialSettings,
     required this.tagConfig,
+    this.tagRepository,
   });
 
   @override
@@ -79,14 +84,55 @@ class _TagSettingsPageState extends State<TagSettingsPage>
 
   int get _methodCount => _visibleMethods.length;
 
-  Future<void> _save() async {
+  bool get _syncsServer => widget.tagRepository != null;
+
+  bool get _hasEmptyVisibleDomain => _visibleDomains.any(
+    (domain) => domain.topics.where((t) => !t.deleted).isEmpty,
+  );
+
+  void _showNotice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _mutateAndSave(
+    VoidCallback mutate, {
+    TagConfig? sourceConfig,
+  }) async {
+    final rollback = _syncsServer
+        ? TagSettings.fromJson(_settings.toJson())
+        : null;
+    setState(mutate);
+    await _save(rollback: rollback, sourceConfig: sourceConfig);
+  }
+
+  Future<void> _save({TagSettings? rollback, TagConfig? sourceConfig}) async {
+    if (_syncsServer) {
+      if (_hasEmptyVisibleDomain) {
+        _showNotice('请为新领域添加至少 1 个主题以同步到服务端');
+        return;
+      }
+      try {
+        final nextConfig = _settings.toEffectiveTagConfig(
+          sourceConfig ?? widget.tagConfig,
+        );
+        await widget.tagRepository!.saveTagConfig(nextConfig);
+      } catch (error) {
+        if (rollback != null && mounted) {
+          setState(() => _settings = rollback);
+        }
+        final message = error is ApiException
+            ? error.message
+            : '标签配置同步失败，请检查网络连接后重试';
+        _showNotice(message);
+      }
+      return;
+    }
+
     try {
       await _repo.saveTagSettings(_settings);
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('标签设置保存失败，请重试')));
+      _showNotice('标签设置保存失败，请重试');
     }
   }
 
@@ -150,8 +196,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       editingKey: domain.key,
     );
     if (!mounted || name == null) return;
-    setState(() => domain.displayName = name);
-    await _save();
+    await _mutateAndSave(() => domain.displayName = name);
   }
 
   Future<void> _editTopic(TopicSetting topic) async {
@@ -161,8 +206,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       editingKey: topic.key,
     );
     if (!mounted || name == null) return;
-    setState(() => topic.displayName = name);
-    await _save();
+    await _mutateAndSave(() => topic.displayName = name);
   }
 
   Future<void> _editMethod(MethodSetting method) async {
@@ -172,8 +216,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       editingKey: method.key,
     );
     if (!mounted || name == null) return;
-    setState(() => method.displayName = name);
-    await _save();
+    await _mutateAndSave(() => method.displayName = name);
   }
 
   // ── 新增 ──
@@ -186,7 +229,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
     );
     if (!mounted || name == null) return;
     final key = _newKey('domain');
-    setState(() {
+    await _mutateAndSave(() {
       _settings.domainSettings.add(
         DomainSetting(
           key: key,
@@ -197,7 +240,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       );
       _expandedDomains.add(key);
     });
-    await _save();
   }
 
   Future<void> _addTopic(DomainSetting domain) async {
@@ -207,7 +249,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       editingKey: null,
     );
     if (!mounted || name == null) return;
-    setState(() {
+    await _mutateAndSave(() {
       domain.topics.add(
         TopicSetting(
           key: _newKey('topic'),
@@ -216,7 +258,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
         ),
       );
     });
-    await _save();
   }
 
   Future<void> _addMethod() async {
@@ -226,7 +267,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       editingKey: null,
     );
     if (!mounted || name == null) return;
-    setState(() {
+    await _mutateAndSave(() {
       _settings.methodSettings.add(
         MethodSetting(
           key: _newKey('method'),
@@ -235,7 +276,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
         ),
       );
     });
-    await _save();
   }
 
   // ── 标签操作菜单 ──
@@ -251,11 +291,12 @@ class _TagSettingsPageState extends State<TagSettingsPage>
         : theme.dividerColor.withAlpha(120);
     final actions =
         <({String label, _TagEntryAction action, bool destructive})>[
-          (
-            label: enabled ? '停用' : '启用',
-            action: _TagEntryAction.toggle,
-            destructive: false,
-          ),
+          if (!_syncsServer)
+            (
+              label: enabled ? '停用' : '启用',
+              action: _TagEntryAction.toggle,
+              destructive: false,
+            ),
           (label: '编辑', action: _TagEntryAction.edit, destructive: false),
           if (canRestore)
             (
@@ -443,19 +484,22 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       case _TagEntryAction.edit:
         await _editDomain(domain);
       case _TagEntryAction.restore:
-        setState(() {
+        await _mutateAndSave(() {
           domain.displayName = domain.defaultName;
           domain.enabled = true;
         });
-        await _save();
       case _TagEntryAction.delete:
+        if (_syncsServer && _visibleDomains.length <= 1) {
+          _showNotice('至少保留 1 个领域');
+          return;
+        }
         final confirmed = await _confirmDelete(
           name: domain.displayName,
           isDomain: true,
           topicCount: domain.topics.where((topic) => !topic.deleted).length,
         );
         if (!mounted || !confirmed) return;
-        setState(() {
+        await _mutateAndSave(() {
           domain.deleted = true;
           domain.enabled = false;
           for (final topic in domain.topics) {
@@ -464,7 +508,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
           }
           _expandedDomains.remove(domain.key);
         });
-        await _save();
     }
   }
 
@@ -483,23 +526,36 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       case _TagEntryAction.edit:
         await _editTopic(topic);
       case _TagEntryAction.restore:
-        setState(() {
+        await _mutateAndSave(() {
           topic.displayName = topic.defaultName;
           topic.enabled = true;
         });
-        await _save();
       case _TagEntryAction.delete:
+        if (_syncsServer) {
+          final parent = _visibleDomains.firstWhere(
+            (d) => d.topics.any((t) => t.key == topic.key),
+            orElse: () => DomainSetting(
+              key: '',
+              defaultName: '',
+              displayName: '',
+              topics: const [],
+            ),
+          );
+          if (parent.topics.where((t) => !t.deleted).length <= 1) {
+            _showNotice('每个领域至少保留 1 个主题');
+            return;
+          }
+        }
         final confirmed = await _confirmDelete(
           name: topic.displayName,
           isDomain: false,
           topicCount: 0,
         );
         if (!mounted || !confirmed) return;
-        setState(() {
+        await _mutateAndSave(() {
           topic.deleted = true;
           topic.enabled = false;
         });
-        await _save();
     }
   }
 
@@ -518,11 +574,10 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       case _TagEntryAction.edit:
         await _editMethod(method);
       case _TagEntryAction.restore:
-        setState(() {
+        await _mutateAndSave(() {
           method.displayName = method.defaultName;
           method.enabled = true;
         });
-        await _save();
       case _TagEntryAction.delete:
         final confirmed = await _confirmDelete(
           name: method.displayName,
@@ -530,11 +585,10 @@ class _TagSettingsPageState extends State<TagSettingsPage>
           topicCount: 0,
         );
         if (!mounted || !confirmed) return;
-        setState(() {
+        await _mutateAndSave(() {
           method.deleted = true;
           method.enabled = false;
         });
-        await _save();
     }
   }
 
@@ -617,11 +671,16 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       },
     );
     if (!mounted || confirmed != true) return;
-    setState(() {
-      _settings = TagSettings.fromTagConfig(widget.tagConfig);
-      _expandedDomains.clear();
-    });
-    await _save();
+    final targetConfig = _syncsServer
+        ? DefaultTagConfig.value
+        : widget.tagConfig;
+    await _mutateAndSave(
+      () {
+        _settings = TagSettings.fromTagConfig(targetConfig);
+        _expandedDomains.clear();
+      },
+      sourceConfig: targetConfig,
+    );
   }
 
   // ── 分段控件 ──

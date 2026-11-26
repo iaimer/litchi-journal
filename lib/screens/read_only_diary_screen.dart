@@ -16,7 +16,6 @@ import '../services/image_settings_repository.dart';
 import '../services/polisher_service.dart';
 import '../services/tag_repository.dart';
 import '../services/tag_settings_helper.dart';
-import '../services/tag_settings_repository.dart';
 import '../widgets/diary_markdown_view.dart';
 import '../widgets/diary_date_title.dart';
 import '../widgets/entry_type.dart';
@@ -170,7 +169,7 @@ class _ReadOnlyDiaryScreenState extends State<ReadOnlyDiaryScreen>
     final config = await TagRepository(
       apiClient: widget.apiClient,
     ).loadTagConfig();
-    final settings = await TagSettingsRepository().loadTagSettings(config);
+    final settings = TagSettings.fromTagConfig(config);
     if (!mounted || !identical(client, widget.apiClient)) return;
     setState(() {
       _tagConfig = config;
@@ -313,7 +312,8 @@ class _ReadOnlyDiaryScreenState extends State<ReadOnlyDiaryScreen>
           else if (_diary == null)
             _buildEmpty(theme)
           else ...[
-            if (!_verified) ReadingCacheStatus(message: _error),
+            if (!_verified && _error != null)
+              ReadingCacheStatus(message: _error),
             if (_verified && _error != null) _buildInlineError(theme),
             DiaryMarkdownView(
               markdown: _diary?.raw ?? '',

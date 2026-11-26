@@ -755,7 +755,9 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
         PinnedHeaderSliver(
           child: FloraGlassHeader(key: _headerKey, child: _buildHeader(theme)),
         ),
-        if (_galleryLocal && _galleryMonths.isNotEmpty)
+        if (_galleryLocal &&
+            _galleryMonths.isNotEmpty &&
+            _galleryError != null)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

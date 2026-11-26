@@ -786,10 +786,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('立即出现的正文'), findsOneWidget);
-    expect(find.text('正在显示本地缓存'), findsOneWidget);
+    expect(find.text('正在显示本地缓存'), findsNothing);
     network.complete(http.Response('', 503));
     await tester.pumpAndSettle();
     expect(find.textContaining('立即出现的正文'), findsOneWidget);
+    expect(find.byType(ReadingCacheStatus), findsOneWidget);
   });
 
   testWidgets('切换连接后，旧日期请求不能覆盖新连接正文', (tester) async {

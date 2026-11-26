@@ -43,6 +43,13 @@ class TagRepository {
     return config;
   }
 
+  Future<void> saveTagConfig(TagConfig config) async {
+    await _apiClient.saveTagConfig(config);
+    if (_isUsable(config)) {
+      await _cacheTagConfigSafely(config);
+    }
+  }
+
   Future<TagConfig?> cachedTagConfig() async {
     final json = await _storage.read(key: _scopedCacheKey);
     if (json == null || json.isEmpty) return null;

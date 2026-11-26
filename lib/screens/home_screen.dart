@@ -35,7 +35,6 @@ import '../services/markdown_parser.dart';
 import '../services/polisher_service.dart';
 import '../services/tag_repository.dart';
 import '../services/tag_settings_helper.dart';
-import '../services/tag_settings_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/diary_markdown_view.dart';
 import '../widgets/diary_display_state.dart';
@@ -290,9 +289,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final client = widget.apiClient;
     try {
       final repo = TagRepository(apiClient: widget.apiClient);
-      final tagSettingsRepo = TagSettingsRepository();
       final config = await repo.loadTagConfig();
-      final settings = await tagSettingsRepo.loadTagSettings(config);
+      final settings = TagSettings.fromTagConfig(config);
       if (!mounted || !identical(client, widget.apiClient)) return;
       setState(() {
         _tagConfig = config;
@@ -1551,7 +1549,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         children: [
                                           const SizedBox(height: 16),
                                           // 固定缓存提示的子项位置，避免刷新时重新估算正文滚动偏移。
-                                          if (!_verified && _diary != null)
+                                          if (!_verified &&
+                                              _diary != null &&
+                                              _error != null)
                                             ReadingCacheStatus(message: _error)
                                           else
                                             const SizedBox.shrink(),

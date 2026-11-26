@@ -640,6 +640,22 @@ class ApiClient {
     return TagConfig.fromJson(json);
   }
 
+  Future<void> saveTagConfig(TagConfig config) async {
+    final response = await _send(
+      () => _http.put(
+        Uri.parse('$_baseUrl/api/v1/settings/tags'),
+        headers: _headers,
+        body: jsonEncode(config.toJson()),
+      ),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _statusMessage('保存标签配置失败', response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
   Future<HistoryMonthResult> fetchHistoryMonth(
     int year,
     int month, {

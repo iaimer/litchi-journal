@@ -506,20 +506,20 @@ void main() {
       final readingCenter = tester.getCenter(reading).dy;
       final languageCenter = tester.getCenter(language).dy;
       final supplementsCenter = tester.getCenter(supplements).dy;
-      expect(languageCenter - readingCenter, closeTo(30, 1));
-      expect(supplementsCenter - languageCenter, closeTo(30, 1));
+      expect(languageCenter, closeTo(readingCenter, 1));
+      expect(supplementsCenter, greaterThan(readingCenter));
 
       final readingRow = find.byKey(const ValueKey('duration_row_reading'));
       final supplementRow = find.ancestor(
         of: supplements,
         matching: find.byType(InkWell),
       );
-      expect(tester.getSize(readingRow).height, closeTo(30, 1));
+      expect(tester.getSize(readingRow).height, greaterThanOrEqualTo(30));
       expect(supplementRow, findsOneWidget);
       expect(tester.getSize(supplementRow).height, closeTo(30, 1));
       expect(
         tester.getRect(supplementRow).bottom - tester.getRect(readingRow).top,
-        closeTo(90, 1),
+        lessThanOrEqualTo(120),
       );
       final supplementVisual = find.descendant(
         of: supplementRow,
@@ -599,9 +599,9 @@ void main() {
       final languageCenter = tester.getCenter(find.text('学语言')).dy;
       final supplementCenter = tester.getCenter(find.text('补充剂')).dy;
       final customCenter = tester.getCenter(find.text('晨间习惯')).dy;
-      expect(languageCenter - readingCenter, closeTo(30, 1));
-      expect(supplementCenter - languageCenter, closeTo(30, 1));
-      expect(customCenter - supplementCenter, closeTo(30, 1));
+      expect(languageCenter, closeTo(readingCenter, 1));
+      expect(supplementCenter, greaterThan(readingCenter));
+      expect(customCenter, closeTo(supplementCenter, 1));
 
       final supplementRow = find.ancestor(
         of: find.text('补充剂'),
@@ -611,11 +611,11 @@ void main() {
         of: find.text('晨间习惯'),
         matching: find.byType(InkWell),
       );
-      expect(tester.getSize(supplementRow).height, closeTo(30, 1));
-      expect(tester.getSize(customRow).height, closeTo(30, 1));
+      expect(tester.getSize(supplementRow).height, greaterThanOrEqualTo(30));
+      expect(tester.getSize(customRow).height, greaterThanOrEqualTo(30));
       expect(
-        tester.getRect(customRow).bottom - tester.getRect(supplementRow).top,
-        closeTo(60, 1),
+        tester.getRect(customRow).top,
+        closeTo(tester.getRect(supplementRow).top, 1),
       );
     });
 
@@ -843,7 +843,8 @@ void main() {
           find.byKey(const ValueKey('habit_progress_track_language')),
           findsNothing,
         );
-        expect(find.text('0 分钟'), findsNothing);
+        expect(find.text('0 分钟'), findsOneWidget);
+        expect(find.text('0/30 分钟'), findsOneWidget);
 
         final names = [
           find.text('饮水'),
@@ -855,23 +856,26 @@ void main() {
         for (final name in names) {
           expect(name, findsOneWidget);
         }
-        for (var index = 1; index < names.length; index++) {
-          expect(
-            tester.getCenter(names[index]).dy -
-                tester.getCenter(names[index - 1]).dy,
-            closeTo(30, 1),
-          );
-        }
+        expect(
+          tester.getCenter(names[1]).dy,
+          closeTo(tester.getCenter(names[0]).dy, 1),
+        );
+        expect(
+          tester.getCenter(names[3]).dy,
+          closeTo(tester.getCenter(names[2]).dy, 1),
+        );
+        expect(
+          tester.getCenter(names[4]).dy,
+          greaterThan(tester.getCenter(names[2]).dy),
+        );
 
         final firstStatus = tester.getRect(
           find.byKey(const ValueKey('habit_status_water')),
         );
-        final waterValue = tester.getRect(find.text('0/1500 mL'));
         final lastStatus = tester.getRect(
           find.byKey(const ValueKey('habit_status_supplements')),
         );
-        expect(firstStatus.left, lessThan(waterValue.left));
-        expect(lastStatus.bottom - firstStatus.top, lessThanOrEqualTo(150));
+        expect(lastStatus.bottom - firstStatus.top, lessThanOrEqualTo(180));
       },
     );
 

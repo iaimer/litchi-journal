@@ -339,6 +339,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }) {
     final theme = Theme.of(context);
     final highContrast = MediaQuery.highContrastOf(context);
+    final showInlineSummary =
+        item.summary != null &&
+        item.summary!.isNotEmpty &&
+        MediaQuery.textScalerOf(context).scale(1) < 1.8;
     final summaryColor = highContrast
         ? theme.colorScheme.onSurfaceVariant
         : theme.colorScheme.onSurfaceVariant.withAlpha(155);
@@ -358,7 +362,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 SizedBox(width: 22, height: 22, child: item.icon),
                 const SizedBox(width: 14),
-                if (item.summary != null && item.summary!.isNotEmpty) ...[
+                if (showInlineSummary) ...[
                   Flexible(
                     flex: 0,
                     child: Text(

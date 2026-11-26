@@ -159,9 +159,10 @@ void main() {
         ),
       );
 
-      final progressAnimations = tester.widgetList<AnimatedContainer>(
-        find.byType(AnimatedContainer),
-      );
+      final progressAnimations = tester
+          .widgetList<AnimatedFractionallySizedBox>(
+            find.byType(AnimatedFractionallySizedBox),
+          );
       expect(progressAnimations, isNotEmpty);
       for (final animation in progressAnimations) {
         expect(animation.duration, Duration.zero);

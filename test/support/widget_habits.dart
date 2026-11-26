@@ -1008,13 +1008,9 @@ void registerHabitsTests() {
       final stepsTrackRect = tester.getRect(
         find.byKey(const ValueKey('habit_progress_track_运动')),
       );
-      final waterValueRect = tester.getRect(find.text('3000/1500 mL'));
-      final stepsValueRect = tester.getRect(find.text('3000/6000 步'));
-      expect(waterTrackRect.left, closeTo(stepsTrackRect.left, 1));
-      expect(waterTrackRect.right, closeTo(stepsTrackRect.right, 1));
-      expect(waterTrackRect.width, greaterThan(130));
-      expect(waterValueRect.left - waterTrackRect.right, closeTo(6, 1));
-      expect(stepsValueRect.left - stepsTrackRect.right, closeTo(6, 1));
+      expect(waterTrackRect.top, closeTo(stepsTrackRect.top, 1));
+      expect(waterTrackRect.width, closeTo(stepsTrackRect.width, 1));
+      expect(waterTrackRect.width, greaterThan(100));
       semantics.dispose();
     });
 

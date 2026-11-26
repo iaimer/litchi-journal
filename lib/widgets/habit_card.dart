@@ -469,12 +469,78 @@ class _HabitCardState extends State<HabitCard> with WidgetsBindingObserver {
                 ],
               ),
               const SizedBox(height: 8),
-              ...children,
+              _buildHabitItemsLayout(children),
             ],
           ),
         ),
       ),
     );
+  }
+
+  static const _twoColumnMinWidth = 280.0;
+  static const _twoColumnMaxTextScale = 1.5;
+
+  Widget _buildHabitItemsLayout(List<Widget> items) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        final useTwoColumns =
+            constraints.maxWidth >= _twoColumnMinWidth &&
+            textScale < _twoColumnMaxTextScale &&
+            items.length >= 2;
+        return useTwoColumns
+            ? _buildTwoColumnRows(items)
+            : _buildSingleColumnRows(items);
+      },
+    );
+  }
+
+  Widget _buildSingleColumnRows(List<Widget> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: FloraSpacing.sm),
+          _HabitGridLayoutScope(isCompactTile: false, child: items[i]),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTwoColumnRows(List<Widget> items) {
+    final evenCount = items.length - (items.length.isOdd ? 1 : 0);
+    final rows = <Widget>[];
+    for (var i = 0; i < evenCount; i += 2) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: FloraSpacing.sm));
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _HabitGridLayoutScope(
+                  isCompactTile: true,
+                  child: items[i],
+                ),
+              ),
+              const SizedBox(width: FloraSpacing.sm),
+              Expanded(
+                child: _HabitGridLayoutScope(
+                  isCompactTile: true,
+                  child: items[i + 1],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (items.length.isOdd) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: FloraSpacing.sm));
+      rows.add(_HabitGridLayoutScope(isCompactTile: false, child: items.last));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
   }
 
   Widget _buildRow(HabitItem habit, HabitStatus status) {
@@ -1065,6 +1131,26 @@ class _HabitFeedbackScope extends InheritedWidget {
       !mapEquals(feedback, oldWidget.feedback);
 }
 
+class _HabitGridLayoutScope extends InheritedWidget {
+  final bool isCompactTile;
+
+  const _HabitGridLayoutScope({
+    required this.isCompactTile,
+    required super.child,
+  });
+
+  static bool isCompactTileOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_HabitGridLayoutScope>()
+            ?.isCompactTile ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(_HabitGridLayoutScope oldWidget) =>
+      oldWidget.isCompactTile != isCompactTile;
+}
+
 class _CompactHabitRow extends StatelessWidget {
   final String? feedbackKey;
   final Key? rowKey;
@@ -1089,6 +1175,8 @@ class _CompactHabitRow extends StatelessWidget {
   final String? semanticHint;
   final String? onTapHint;
   final String? onLongPressHint;
+  final String? tileSubtitle;
+  final String? uncheckedBadgeIcon;
 
   const _CompactHabitRow({
     this.feedbackKey,
@@ -1114,47 +1202,225 @@ class _CompactHabitRow extends StatelessWidget {
     this.semanticHint,
     this.onTapHint,
     this.onLongPressHint,
+    this.tileSubtitle,
+    this.uncheckedBadgeIcon,
   });
+
+  Widget _buildIcon() {
+    return SizedBox(
+      width: 18,
+      height: 22,
+      child: Center(
+        child: HabitIcon(
+          icon!,
+          size: 18,
+          color: iconColor ?? progressColor ?? checkedColor,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCheckbox(BuildContext context, {bool isCompactTile = false}) {
+    return _AnimatedHabitCheckbox(
+      key: statusKey,
+      checked: checked,
+      color: checkedColor,
+      feedback: _HabitFeedbackScope.forHabit(context, feedbackKey),
+      uncheckedIcon: isCompactTile ? uncheckedBadgeIcon : null,
+    );
+  }
+
+  Widget _buildProgress({
+    required double valueWidth,
+    required bool stackedTile,
+    required bool handleOwnTap,
+    String? fallbackValueText,
+    bool mutedValue = false,
+  }) {
+    return _HabitProgressBar(
+      key: progressKey,
+      label: progressSemanticLabel ?? displayName,
+      valueText: valueText ?? fallbackValueText,
+      mutedValue: mutedValue,
+      valueWidth: valueWidth,
+      ratio: progress,
+      color: progressColor ?? checkedColor,
+      trackKey: progressTrackKey,
+      onTap: onProgressTap,
+      tapHint: progressHint,
+      enabled: enabled,
+      stackedTile: stackedTile,
+      handleOwnTap: handleOwnTap,
+    );
+  }
+
+  Widget _wrapTile({
+    required BuildContext context,
+    required bool isCompactTile,
+    required bool hasMetric,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final tileBg = isDark
+        ? Color.alphaBlend(
+            theme.colorScheme.onSurface.withAlpha(12),
+            theme.colorScheme.surface,
+          )
+        : theme.colorScheme.surface;
+    final rowInteractive = onTap != null || onLongPress != null;
+    final effectiveTap =
+        onTap ?? (isCompactTile && progress != null ? onProgressTap : null);
+    final content = DecoratedBox(
+      key: feedbackKey == null ? null : ValueKey('habit_tile_$feedbackKey'),
+      decoration: BoxDecoration(
+        color: tileBg,
+        borderRadius: BorderRadius.circular(FloraRadius.sm),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(FloraRadius.sm),
+        child: FloraInkWell(
+          onTap: enabled ? effectiveTap : null,
+          onLongPress: enabled ? onLongPress : null,
+          borderRadius: BorderRadius.circular(FloraRadius.sm),
+          child: Padding(
+            padding: isCompactTile
+                ? const EdgeInsets.symmetric(
+                    horizontal: FloraSpacing.sm,
+                    vertical: FloraSpacing.sm,
+                  )
+                : EdgeInsets.symmetric(
+                    horizontal: FloraSpacing.xs,
+                    vertical: hasMetric ? 0 : FloraSpacing.xs,
+                  ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+
+    if (rowInteractive) {
+      return Semantics(
+        key: rowKey,
+        container: true,
+        excludeSemantics: true,
+        button: true,
+        enabled: enabled,
+        checked: checked,
+        label: semanticLabel ?? displayName,
+        hint: semanticHint,
+        onTapHint: onTapHint,
+        onLongPressHint: onLongPressHint,
+        onTap: enabled && onTap != null
+            ? () => FloraOrigin.run(context, onTap!)
+            : null,
+        onLongPress: enabled && onLongPress != null
+            ? () => FloraOrigin.run(context, onLongPress!)
+            : null,
+        child: content,
+      );
+    }
+
+    return Semantics(
+      key: rowKey,
+      container: true,
+      checked: checked,
+      label: semanticLabel ?? displayName,
+      explicitChildNodes: hasMetric,
+      child: content,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isCompactTile = _HabitGridLayoutScope.isCompactTileOf(context);
+    final theme = Theme.of(context);
+    final hasMetric = valueText != null || progress != null;
+
+    if (isCompactTile) {
+      final highContrast = MediaQuery.highContrastOf(context);
+      final subtitleColor = highContrast
+          ? theme.colorScheme.onSurfaceVariant
+          : theme.colorScheme.onSurfaceVariant.withAlpha(170);
+      final tileBody = ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  _buildIcon(),
+                  const SizedBox(width: FloraSpacing.xs),
+                ],
+                Expanded(
+                  child: Text(
+                    displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: FloraSpacing.xs),
+                _buildCheckbox(context, isCompactTile: true),
+              ],
+            ),
+            const SizedBox(height: FloraSpacing.xs),
+            if (hasMetric)
+              _buildProgress(
+                valueWidth: 82,
+                stackedTile: true,
+                handleOwnTap: false,
+                fallbackValueText: tileSubtitle,
+                mutedValue: valueText == null && tileSubtitle != null,
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 30),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tileSubtitle ?? (checked ? '已完成' : '未打卡'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: subtitleColor,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+      return _wrapTile(
+        context: context,
+        isCompactTile: true,
+        hasMetric: hasMetric,
+        child: tileBody,
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isNarrow = constraints.maxWidth < 300;
         final textScale = MediaQuery.textScalerOf(context).scale(1);
         final nameWidth = (56.0 * textScale.clamp(1.0, 1.3))
             .clamp(56.0, 72.0)
             .toDouble();
-        final valueWidth = isNarrow ? 82.0 : 88.0;
-        const statusIconGap = 6.0;
-        const iconNameGap = 4.0;
-        const nameMetricGap = 6.0;
-        final theme = Theme.of(context);
-        final hasMetric = valueText != null || progress != null;
-
-        final row = Row(
+        final valueWidth = constraints.maxWidth < 300 ? 82.0 : 88.0;
+        final rowBody = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _AnimatedHabitCheckbox(
-              key: statusKey,
-              checked: checked,
-              color: checkedColor,
-              feedback: _HabitFeedbackScope.forHabit(context, feedbackKey),
-            ),
-            const SizedBox(width: statusIconGap),
+            _buildCheckbox(context),
+            const SizedBox(width: FloraSpacing.xs),
             if (icon != null) ...[
-              SizedBox(
-                width: 18,
-                height: 22,
-                child: Center(
-                  child: HabitIcon(
-                    icon!,
-                    size: 18,
-                    color: iconColor ?? progressColor ?? checkedColor,
-                  ),
-                ),
-              ),
-              const SizedBox(width: iconNameGap),
+              _buildIcon(),
+              const SizedBox(width: FloraSpacing.xs),
             ],
             SizedBox(
               width: nameWidth,
@@ -1166,68 +1432,23 @@ class _CompactHabitRow extends StatelessWidget {
               ),
             ),
             if (hasMetric) ...[
-              const SizedBox(width: nameMetricGap),
+              const SizedBox(width: FloraSpacing.xs),
               Expanded(
-                child: _HabitProgressBar(
-                  key: progressKey,
-                  label: progressSemanticLabel ?? displayName,
-                  valueText: valueText,
+                child: _buildProgress(
                   valueWidth: valueWidth,
-                  ratio: progress,
-                  color: progressColor ?? checkedColor,
-                  trackKey: progressTrackKey,
-                  onTap: onProgressTap,
-                  tapHint: progressHint,
-                  enabled: enabled,
+                  stackedTile: false,
+                  handleOwnTap: true,
                 ),
               ),
             ] else
               const Spacer(),
           ],
         );
-
-        final rowInteractive = onTap != null || onLongPress != null;
-        final content = FloraInkWell(
-          onTap: enabled ? onTap : null,
-          onLongPress: enabled ? onLongPress : null,
-          borderRadius: BorderRadius.circular(FloraRadius.sm),
-          child: Padding(
-            padding: hasMetric
-                ? EdgeInsets.zero
-                : const EdgeInsets.symmetric(vertical: 4),
-            child: row,
-          ),
-        );
-
-        if (rowInteractive) {
-          return Semantics(
-            key: rowKey,
-            container: true,
-            excludeSemantics: true,
-            button: true,
-            enabled: enabled,
-            checked: checked,
-            label: semanticLabel ?? displayName,
-            hint: semanticHint,
-            onTapHint: onTapHint,
-            onLongPressHint: onLongPressHint,
-            onTap: enabled && onTap != null
-                ? () => FloraOrigin.run(context, onTap!)
-                : null,
-            onLongPress: enabled && onLongPress != null
-                ? () => FloraOrigin.run(context, onLongPress!)
-                : null,
-            child: content,
-          );
-        }
-
-        return Semantics(
-          key: rowKey,
-          container: true,
-          checked: checked,
-          label: semanticLabel ?? displayName,
-          explicitChildNodes: hasMetric,
-          child: content,
+        return _wrapTile(
+          context: context,
+          isCompactTile: false,
+          hasMetric: hasMetric,
+          child: rowBody,
         );
       },
     );
@@ -1303,6 +1524,12 @@ class _DurationHabitRow extends StatelessWidget {
       semanticHint: semanticHint,
       onTapHint: canStart ? '开始计时' : null,
       onLongPressHint: canEdit ? '手动记录时长' : null,
+      tileSubtitle: minutes > 0
+          ? null
+          : (dailyTargetMinutes != null && dailyTargetMinutes! > 0
+                ? '0/$dailyTargetMinutes 分钟'
+                : '0 分钟'),
+      uncheckedBadgeIcon: canStart ? FloraIcons.play : null,
     );
   }
 }
@@ -1470,6 +1697,9 @@ class _WaterCounterRow extends StatelessWidget {
       progressSemanticLabel: displayName,
       progressHint: '点击快捷记录饮水',
       enabled: !loading,
+      uncheckedBadgeIcon: !loading && onOpen != null && target != null
+          ? FloraIcons.add
+          : null,
     );
   }
 }
@@ -1529,6 +1759,9 @@ class _StepsCounterRow extends StatelessWidget {
       progressSemanticLabel: displayName,
       progressHint: '点击编辑步数',
       enabled: !loading,
+      uncheckedBadgeIcon: !loading && onEdit != null && target != null
+          ? FloraIcons.add
+          : null,
     );
   }
 }
@@ -1543,6 +1776,9 @@ class _HabitProgressBar extends StatelessWidget {
   final VoidCallback? onTap;
   final String? tapHint;
   final bool enabled;
+  final bool stackedTile;
+  final bool handleOwnTap;
+  final bool mutedValue;
 
   const _HabitProgressBar({
     super.key,
@@ -1555,7 +1791,43 @@ class _HabitProgressBar extends StatelessWidget {
     this.onTap,
     this.tapHint,
     this.enabled = true,
+    this.stackedTile = false,
+    this.handleOwnTap = true,
+    this.mutedValue = false,
   });
+
+  Widget _buildTrack(BuildContext context, Color trackColor, double height) {
+    return ClipRRect(
+      key: trackKey,
+      borderRadius: BorderRadius.circular(height / 2),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: trackColor),
+            AnimatedFractionallySizedBox(
+              duration: FloraMotion.fastFor(MediaQuery.of(context)),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.centerLeft,
+              widthFactor: ratio!,
+              heightFactor: 1,
+              child: ColoredBox(color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildValueLabel(TextStyle? style) {
+    if (valueText == null) return const SizedBox.shrink();
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(valueText!, maxLines: 1, style: style),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1563,79 +1835,66 @@ class _HabitProgressBar extends StatelessWidget {
     final trackColor = color.withAlpha(
       theme.brightness == Brightness.dark ? 62 : 42,
     );
+    final highContrast = MediaQuery.highContrastOf(context);
+    final valueStyle = theme.textTheme.bodySmall?.copyWith(
+      color: mutedValue
+          ? (highContrast
+                ? theme.colorScheme.onSurfaceVariant
+                : theme.colorScheme.onSurfaceVariant.withAlpha(170))
+          : (theme.textTheme.bodySmall?.color ??
+                theme.colorScheme.onSurfaceVariant),
+      fontWeight: mutedValue ? FontWeight.w400 : FontWeight.w600,
+      height: 1.2,
+    );
 
-    final progressRow = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        if (ratio != null)
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return ClipRRect(
-                  key: trackKey,
-                  borderRadius: BorderRadius.circular(3),
-                  child: SizedBox(
-                    height: 6,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: trackColor),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: AnimatedContainer(
-                            duration: FloraMotion.fastFor(
-                              MediaQuery.of(context),
-                            ),
-                            curve: Curves.easeOutCubic,
-                            width: constraints.maxWidth * ratio!,
-                            height: 6,
-                            color: color,
-                          ),
-                        ),
-                      ],
-                    ),
+    final Widget progressBody = stackedTile
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (valueText != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _buildValueLabel(valueStyle),
                   ),
-                );
-              },
+                if (ratio != null) ...[
+                  if (valueText != null)
+                    const SizedBox(height: FloraSpacing.xs),
+                  _buildTrack(context, trackColor, 6),
+                ],
+              ],
             ),
           )
-        else
-          const Spacer(),
-        const SizedBox(width: 6),
-        SizedBox(
-          width: valueWidth,
-          child: valueText == null
-              ? const SizedBox.shrink()
-              : FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    valueText!,
-                    maxLines: 1,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color:
-                          theme.textTheme.bodySmall?.color ??
-                          theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
-                    ),
+        : ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 30),
+            child: Center(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (ratio != null)
+                    Expanded(child: _buildTrack(context, trackColor, 6))
+                  else
+                    const Spacer(),
+                  const SizedBox(width: FloraSpacing.xs),
+                  SizedBox(
+                    width: valueWidth,
+                    child: _buildValueLabel(valueStyle),
                   ),
-                ),
-        ),
-      ],
-    );
+                ],
+              ),
+            ),
+          );
     final hasTapTarget = enabled && onTap != null && ratio != null;
-    final progressContent = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 30),
-      child: Center(child: progressRow),
-    );
-    final content = !hasTapTarget
-        ? progressContent
+    final content = !(hasTapTarget && handleOwnTap)
+        ? progressBody
         : FloraInkWell(
             onTap: onTap,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(FloraRadius.sm),
-            child: progressContent,
+            child: progressBody,
           );
     final semanticLabel = ratio == null
         ? label
@@ -1726,12 +1985,14 @@ class _AnimatedHabitCheckbox extends StatefulWidget {
   final bool checked;
   final Color color;
   final _HabitFeedback? feedback;
+  final String? uncheckedIcon;
 
   const _AnimatedHabitCheckbox({
     super.key,
     required this.checked,
     required this.color,
     this.feedback,
+    this.uncheckedIcon,
   });
 
   @override
@@ -1874,7 +2135,13 @@ class _AnimatedHabitCheckboxState extends State<_AnimatedHabitCheckbox>
     return AnimatedBuilder(
       animation: Listenable.merge([_draw, _fade, _celebration]),
       builder: (context, child) {
+        final isFadingNow = _fading && _fade.value < 1;
         final opacity = _fading ? 1 - _fade.value : 1.0;
+        final showActionBadge =
+            widget.uncheckedIcon != null &&
+            !widget.checked &&
+            !_drawing &&
+            !isFadingNow;
         return CustomPaint(
           size: const Size.square(22),
           painter: _HabitCheckboxPainter(
@@ -1884,7 +2151,28 @@ class _AnimatedHabitCheckboxState extends State<_AnimatedHabitCheckbox>
             celebration: _celebration.value,
             color: widget.color,
             inactiveColor: inactiveColor,
+            hideInactiveRing: showActionBadge,
           ),
+          child: showActionBadge
+              ? SizedBox.square(
+                  dimension: 22,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: widget.color.withAlpha(
+                        theme.brightness == Brightness.dark ? 44 : 28,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: FloraIcon(
+                        widget.uncheckedIcon!,
+                        size: 12,
+                        color: widget.color,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
         );
       },
     );
@@ -1899,6 +2187,7 @@ class _HabitCheckboxPainter extends CustomPainter {
   final double celebration;
   final Color color;
   final Color inactiveColor;
+  final bool hideInactiveRing;
 
   const _HabitCheckboxPainter({
     required this.fill,
@@ -1907,10 +2196,14 @@ class _HabitCheckboxPainter extends CustomPainter {
     required this.celebration,
     required this.color,
     required this.inactiveColor,
+    this.hideInactiveRing = false,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (hideInactiveRing && fill == 0 && (stroke == 0 || strokeOpacity == 0)) {
+      return;
+    }
     final rect = Offset.zero & size;
     final center = rect.center;
     final boxRect = Rect.fromCenter(center: center, width: 18, height: 18);
@@ -1965,6 +2258,7 @@ class _HabitCheckboxPainter extends CustomPainter {
         oldDelegate.strokeOpacity != strokeOpacity ||
         oldDelegate.celebration != celebration ||
         oldDelegate.color != color ||
-        oldDelegate.inactiveColor != inactiveColor;
+        oldDelegate.inactiveColor != inactiveColor ||
+        oldDelegate.hideInactiveRing != hideInactiveRing;
   }
 }

@@ -78,13 +78,13 @@ const aiPresets = [
     model: 'deepseek-v4-flash',
   ),
   AIPreset(
-    name: 'Moonshot',
-    baseUrl: 'https://api.moonshot.cn',
-    model: 'moonshot-v1-8k',
-  ),
-  AIPreset(
     name: '阿里云百炼',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     model: 'qwen3.7-flash',
+  ),
+  AIPreset(
+    name: 'Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-3.5-flash-lite',
   ),
 ];

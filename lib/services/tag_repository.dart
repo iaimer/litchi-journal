@@ -25,20 +25,21 @@ class TagRepository {
 
   Future<TagConfig> loadTagConfig() async {
     final cached = await _readCachedTagConfigSafely();
-    if (_isUsable(cached)) return cached!;
-
     try {
       final config = await refreshTagConfig().timeout(refreshTimeout);
       if (_isUsable(config)) return config;
     } catch (_) {
-      // 远程暂不可用时使用内置标签表，保证记录入口和标签设置仍可用。
+      // 远程暂不可用时回退本地缓存或内置标签表，保证记录入口和标签设置仍可用。
     }
+    if (_isUsable(cached)) return cached!;
     return DefaultTagConfig.value;
   }
 
   Future<TagConfig> refreshTagConfig() async {
     final config = await _apiClient.fetchTagConfig();
-    await _cacheTagConfigSafely(config);
+    if (_isUsable(config)) {
+      await _cacheTagConfigSafely(config);
+    }
     return config;
   }
 

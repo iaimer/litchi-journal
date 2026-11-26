@@ -58,24 +58,24 @@ Future<void> _openSettings(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('百炼替换 Ollama 预设，其他预设不变', () {
+  test('百炼替换 Ollama 预设，预设列表符合当前约定', () {
     expect(aiPresets.map((preset) => preset.name), [
       'OpenAI API',
       'DeepSeek',
-      'Moonshot',
       '阿里云百炼',
+      'Gemini',
     ]);
     expect(aiPresets.map((preset) => preset.baseUrl), [
       'https://api.openai.com',
       'https://api.deepseek.com',
-      'https://api.moonshot.cn',
       _baseUrl,
+      'https://generativelanguage.googleapis.com/v1beta/openai',
     ]);
     expect(aiPresets.map((preset) => preset.model), [
       'gpt-4o-mini',
       'deepseek-v4-flash',
-      'moonshot-v1-8k',
       'qwen3.7-flash',
+      'gemini-3.5-flash-lite',
     ]);
   });
 
@@ -115,7 +115,7 @@ void main() {
           jsonEncode({
             'choices': [
               {
-                'message': {'content': '正文 #亲子 #亲子沟通'},
+                'message': {'content': '正文 #亲子 #情绪引导'},
               },
             ],
           }),

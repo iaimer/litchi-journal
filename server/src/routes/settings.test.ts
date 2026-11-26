@@ -54,8 +54,21 @@ describe('settings tags HTTP routes using a temporary Vault', () => {
     const response = await fetch(baseUrl);
     expect(response.status).toBe(200);
     const config = await response.json();
-    expect(config.domains.length).toBeGreaterThan(0);
-    expect(config.methods.length).toBeGreaterThan(0);
+    expect(config.domains.map((d: { name: string }) => d.name)).toEqual([
+      '亲子', '工作', '技术', '学习', '生活',
+    ]);
+    expect(
+      config.domains.map((d: { topics: Array<{ name: string }> }) => d.topics.map(t => t.name)),
+    ).toEqual([
+      ['陪伴日常', '成长观察', '自主探索', '情绪引导'],
+      ['任务执行', '问题解决', '效率管理'],
+      ['开发实现', '排错调试', '工具折腾'],
+      ['知识学习', '阅读笔记', '语言学习'],
+      ['日常记录', '消费种草', '情绪感受', '兴趣娱乐'],
+    ]);
+    expect(config.methods.map((m: { name: string }) => m.name)).toEqual([
+      '反思', '方法论', '问题分析', '回忆',
+    ]);
     expect(existsSync(tagPath())).toBe(false);
   });
 

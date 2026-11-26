@@ -71,7 +71,7 @@ class PolisherService {
 
 输出示例：
 润色后的正文内容
-#亲子 #亲子沟通 #反思''';
+#亲子 #情绪引导 #反思''';
 
   final http.Client _http;
 
@@ -554,7 +554,7 @@ class PolisherService {
     final hint = switch (entryType) {
       EntryType.quickNote => '这是一条随手记录。',
       EntryType.reflection =>
-        '这是一条觉察与迭代记录。判断这条觉察属于哪个生活领域（亲子/育儿/工作/学习/阅读/技术/生活），从该领域中选择适合的主题。',
+        '这是一条觉察与迭代记录。判断这条觉察属于哪个生活领域（亲子/工作/技术/学习/生活），从该领域中选择适合的主题。',
       EntryType.happiness => '这是一条小确幸记录。',
     };
 
@@ -601,7 +601,7 @@ $methodsSection
     while (url.endsWith('/')) {
       url = url.substring(0, url.length - 1);
     }
-    if (url.endsWith('/v1')) {
+    if (url.endsWith('/v1') || url.endsWith('/v1beta/openai')) {
       return '$url/chat/completions';
     }
     return '$url/v1/chat/completions';

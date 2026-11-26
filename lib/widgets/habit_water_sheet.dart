@@ -28,6 +28,7 @@ Future<HabitWaterAction?> showHabitWaterSheet(
   final theme = Theme.of(context);
   return showFloraSheet<HabitWaterAction>(
     context: context,
+    slideFromBottom: true,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: theme.colorScheme.surface,

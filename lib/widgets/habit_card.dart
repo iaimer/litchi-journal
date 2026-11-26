@@ -1010,6 +1010,7 @@ class _HabitCardState extends State<HabitCard> with WidgetsBindingObserver {
     final controller = TextEditingController();
     final result = await showFloraSheet<_DurationEditResult>(
       context: context,
+      slideFromBottom: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (sheetContext) {

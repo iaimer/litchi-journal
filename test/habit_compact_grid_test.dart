@@ -5,6 +5,7 @@ import 'package:litchi_journal_flutter/models/focus_timer.dart';
 import 'package:litchi_journal_flutter/models/habit_settings.dart';
 import 'package:litchi_journal_flutter/theme/app_theme.dart';
 import 'package:litchi_journal_flutter/widgets/flora_icon.dart';
+import 'package:litchi_journal_flutter/widgets/flora_origin_transform.dart';
 import 'package:litchi_journal_flutter/widgets/habit_card.dart';
 
 HabitSection _fiveHabitsSection() => const HabitSection(
@@ -238,5 +239,26 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点击饮水与运动卡片时抽屉从底部滑出，而非从点击位置展开', (tester) async {
+    await _pumpCard(tester, section: _fiveHabitsSection());
+
+    await tester.tap(find.byKey(const ValueKey('habit_tile_water')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(FractionalTranslation), findsOneWidget);
+    expect(find.byType(FloraOriginTransform), findsNothing);
+    await tester.pumpAndSettle();
+
+    Navigator.of(tester.element(find.byKey(const ValueKey('habit_water_sheet_actions')))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('habit_tile_steps')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(FractionalTranslation), findsOneWidget);
+    expect(find.byType(FloraOriginTransform), findsNothing);
+    await tester.pumpAndSettle();
   });
 }

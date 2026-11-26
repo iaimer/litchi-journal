@@ -9,6 +9,7 @@ Future<int?> showHabitStepsSheet(BuildContext context, {required int current}) {
   final theme = Theme.of(context);
   return showFloraSheet<int>(
     context: context,
+    slideFromBottom: true,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: theme.colorScheme.surface,

@@ -1,5 +1,9 @@
 # 当前交接
 
+## 习惯抽屉底部滑出修复（2026-11-27，未升版）
+
+修复分支 `fix/habit-sheet-slide-bottom-20261127` 已完成并 squash 合并至 `main` 推送远端。饮水（`habit_water_sheet.dart`）、步数（`habit_steps_sheet.dart`）与长按手动时长（`habit_card.dart`）三处 `showFloraSheet` 调用补充 `slideFromBottom: true`，修复紧凑双列习惯卡片触发抽屉时从点击位置向下展开的问题，改为从底部滑出。新增 `test/habit_compact_grid_test.dart` 过渡断言，`flutter analyze`、全量 1603 项测试、`git diff --check` 与独立规范／需求双评审均通过，PLG110 已安装 `litchi-journal-1.11.9-sheet-fix.apk`（SHA-256 `3ee21ff4beab07cd3a26153f2efac96a14102133d6073db152ce60f67571c97f`）验收确认；版本号保持 `1.11.9+58` 不变，无服务端改动。
+
 ## 1.11.9 内部发布（2026-11-27）
 
 功能分支 `feat/habit-compact-grid-20261127` 已完成 `1.11.9+58` 内部发布构建与文档同步（CHANGELOG、PLAN、HANDOFF 已更新），并 squash 合并至 `main` 推送远端。主要改动：首页习惯打卡改为紧凑双列网格布局（奇数末项自动通栏，窄屏 `<280dp` 或超大字体 `>=1.5x` 自动回退单列），统一未完成卡片最小高度；未完成的计时习惯（「阅读」「学语言」）右上角改用浅色圆底播放徽章并在下方显示柔和次要色的 `0 分钟`（配置每日目标时显示 `0/目标 分钟` + 进度条），未完成的计数习惯（「饮水」「运动」）显示 `+` 徽章，达成目标后平滑过渡为既有画勾与庆祝动画，只读历史详情页不显示交互徽章；顺带修复设置页在 4 倍超大字体下的行内摘要溢出问题。`flutter analyze`（0 issues）、全量 1602 项 Flutter 测试、`git diff --check` 及独立规范／需求双评审均通过，无服务端代码改动；核心交互与布局已在 PLG110 上通过 `v3` 测试包确认。

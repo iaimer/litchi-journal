@@ -1,5 +1,11 @@
 # 当前交接
 
+## 1.11.8 内部发布（2026-11-26）
+
+功能分支 `feat/ui-polish-and-tag-sync-20261126` 已 squash 合并为主线 `ebc12da`。版本升为 `1.11.8+57`，CHANGELOG 与 PLAN 已同步。主要改动：标签管理改为服务端单轨同步（`PUT /api/v1/settings/tags`），移除本机停用覆盖层，所有新增/编辑/删除/恢复默认直接写回服务端并刷新本地缓存，失败自动回滚且不透传原始服务端错误；移除今天、历史详情与过往画廊在正常冷启动校验中多余的「正在显示本地缓存」提示，仅在实际离线/错误时提示；设置页列表右侧新增克制右对齐状态摘要（外观、习惯数、标签领域数、服务器配置状态、AI 服务商与本地缓存占用），并修复真机验收反馈的摘要居中对齐问题；同时清理 Obsidian `_Templates/标签规范.md` 上半部分旧表残留，仅保留当前配置。Flutter 静态分析、全量 1596 项及修复后定向回归、差异检查与独立规范／需求双评审均通过，无服务端代码改动。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.11.8-内部发布版.apk`，65,354,479 字节，SHA-256 `7bdbd100a156f67d893f49e40ae5fed225423c6c04020a2c7f17774de890d209`。包名 `com.example.litchi_journal_flutter`、versionCode 57、versionName `1.11.8`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。`main` 已本地提交待推送。
+
 ## 1.11.7 内部发布（2026-11-26）
 
 功能分支 `feat/gemini-preset-20261126` 与 `feat/tag-system-refine-20261126`（最新 `90f02af`）已合并并 squash 为主线 `bce6533`。版本升为 `1.11.7+56`，CHANGELOG 与 PLAN 已同步。主要改动：AI 服务配置新增 Gemini 官方 OpenAI 兼容预设（`https://generativelanguage.googleapis.com/v1beta/openai`、`gemini-3.5-flash-lite`），精简预设列表为 OpenAI API、DeepSeek、阿里云百炼与 Gemini，并适配 `/v1beta/openai` 路径拼接；Flutter 与服务端默认标签体系精简为 5 领域 17 主题 4 方法（共 26 标签）；修复 `TagRepository.loadTagConfig()` 命中旧缓存后不再刷新服务端配置的问题，联网优先同步并在返回空配置时保护有效本地缓存。Flutter 静态分析、测试（含新增预设、默认标签与缓存同步回归）、服务端 206 项测试与构建、差异检查及独立规范／需求双评审均通过。

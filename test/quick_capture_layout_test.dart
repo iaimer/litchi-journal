@@ -328,7 +328,7 @@ void main() {
     expect(cellWidths[1], cellWidths[2]);
   });
 
-  testWidgets('capture photo picker caps each entry at nine photos', (
+  testWidgets('capture photo picker allows adding more than nine photos', (
     tester,
   ) async {
     final photo = img.Image(width: 8, height: 8);
@@ -339,7 +339,8 @@ void main() {
       ApiConfig(baseUrl: 'https://test.local', token: 'test'),
       httpClient: _PhotoPreviewHttpClient(),
     );
-    var requestedLimit = 0;
+    var pickerCalled = false;
+    int? requestedLimit = 9;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -349,6 +350,7 @@ void main() {
           apiClient: apiClient,
           imageSettingsRepository: ImageSettingsRepository(storage: storage),
           imagePicker: (settings, limit) async {
+            pickerCalled = true;
             requestedLimit = limit;
             return List.generate(
               10,
@@ -368,14 +370,15 @@ void main() {
     await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
     await tester.pumpAndSettle();
 
-    expect(requestedLimit, 9);
-    expect(find.byType(ImageUploadTile), findsNWidgets(9));
-    expect(find.text('照片 9/9'), findsOneWidget);
+    expect(pickerCalled, isTrue);
+    expect(requestedLimit, isNull);
+    expect(find.byType(ImageUploadTile), findsNWidgets(10));
+    expect(find.text('照片 10'), findsOneWidget);
     expect(
       tester
           .widget<TextButton>(find.byKey(const Key('quick_capture_add_photo')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
   });
 }

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:litchi_journal_flutter/screens/quick_capture_screen.dart';
 import 'package:litchi_journal_flutter/widgets/entry_type.dart';
+import 'package:litchi_journal_flutter/models/diary_document.dart';
 import 'package:litchi_journal_flutter/models/default_tag_config.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +100,166 @@ void main() {
       messenger.setMockMethodCallHandler(picker, null);
       PathProviderPlatform.instance = originalPaths;
       await tester.runAsync(() => root.delete(recursive: true));
+    }
+  });
+
+  testWidgets('编辑页已有8张照片时走系统多选可继续添加且不传limit', (tester) async {
+    final root = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('litchi-picker-edit8-'),
+    ))!;
+    final file1 = (await tester.runAsync(
+      () => File('${root.path}/scaled_add1.jpg').writeAsBytes([1, 2, 3]),
+    ))!;
+    final file2 = (await tester.runAsync(
+      () => File('${root.path}/scaled_add2.jpg').writeAsBytes([4, 5, 6]),
+    ))!;
+    final api = ApiClient(
+      ApiConfig(baseUrl: 'https://fixture.invalid', token: 'dummy-token'),
+      httpClient: MockClient((_) async => http.Response('{}', 404)),
+    );
+    MethodCall? receivedCall;
+    FlutterSecureStorage.setMockInitialValues({});
+    const picker = MethodChannel('plugins.flutter.io/image_picker');
+    final originalPaths = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _FixturePathProvider(root.path);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      receivedCall = call;
+      return [file1.path, file2.path];
+    });
+
+    final initialPhotos = List.generate(
+      8,
+      (i) => DiaryPhoto(
+        filename: 'existing_$i.jpg',
+        rawLine: '![[existing_$i.jpg]]',
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuickCaptureScreen(
+            entryType: EntryType.quickNote,
+            openedAt: DateTime(2026, 10, 29),
+            initialContent: '遛娃日记',
+            initialTime: '18:00',
+            initialPhotos: initialPhotos,
+            apiClient: api,
+            tagConfig: DefaultTagConfig.value,
+            onSave: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('照片 8'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
+      await tester.pumpAndSettle();
+
+      expect(receivedCall, isNotNull);
+      expect(receivedCall!.arguments['limit'], isNull);
+      expect(find.text('照片 10'), findsOneWidget);
+      expect(find.byKey(const Key('quick_capture_error')), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      api.dispose();
+      messenger.setMockMethodCallHandler(picker, null);
+      PathProviderPlatform.instance = originalPaths;
+      await tester.runAsync(() => root.delete(recursive: true));
+    }
+  });
+
+  testWidgets('系统选图失败时展示可读错误提示而非静默无反应', (tester) async {
+    final api = ApiClient(
+      ApiConfig(baseUrl: 'https://fixture.invalid', token: 'dummy-token'),
+      httpClient: MockClient((_) async => http.Response('{}', 404)),
+    );
+    FlutterSecureStorage.setMockInitialValues({});
+    const picker = MethodChannel('plugins.flutter.io/image_picker');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      throw PlatformException(code: 'photo_access_denied');
+    });
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuickCaptureScreen(
+            entryType: EntryType.quickNote,
+            openedAt: DateTime(2026, 10, 29),
+            apiClient: api,
+            tagConfig: DefaultTagConfig.value,
+            onSave: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('打开相册失败，请重试'), findsOneWidget);
+    } finally {
+      api.dispose();
+      messenger.setMockMethodCallHandler(picker, null);
+    }
+  });
+
+  testWidgets('选图进行中防重入且暂停保存按钮，完成后恢复', (tester) async {
+    final api = ApiClient(
+      ApiConfig(baseUrl: 'https://fixture.invalid', token: 'dummy-token'),
+      httpClient: MockClient((_) async => http.Response('{}', 404)),
+    );
+    final pending = Completer<List<String>>();
+    var callCount = 0;
+    FlutterSecureStorage.setMockInitialValues({});
+    const picker = MethodChannel('plugins.flutter.io/image_picker');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      callCount++;
+      return pending.future;
+    });
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuickCaptureScreen(
+            entryType: EntryType.quickNote,
+            openedAt: DateTime(2026, 10, 29),
+            initialContent: '遛娃日记',
+            apiClient: api,
+            tagConfig: DefaultTagConfig.value,
+            onSave: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
+      await tester.pump();
+
+      expect(callCount, 1);
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNull,
+      );
+
+      pending.complete(const []);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNotNull,
+      );
+    } finally {
+      api.dispose();
+      messenger.setMockMethodCallHandler(picker, null);
     }
   });
 }

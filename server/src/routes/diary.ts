@@ -148,20 +148,6 @@ function filenameForUploadOperation(content: string, operationId: string): strin
   return null;
 }
 
-function countPhotosForEntry(content: string, entryId: string): number {
-  const lines = content.split('\n');
-  const bounds = findSectionBounds(lines, sectionHeaders.images);
-  if (!bounds) return 0;
-
-  let count = 0;
-  for (let index = bounds.start + 1; index + 1 < bounds.end; index++) {
-    if (!extractImageName(lines[index].trim())) continue;
-    const association = PHOTO_ASSOCIATION_PATTERN.exec(lines[index + 1].trim());
-    if (association?.[1]?.toLowerCase() === entryId.toLowerCase()) count++;
-  }
-  return count;
-}
-
 function hasOwn(body: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(body, key);
 }
@@ -769,9 +755,6 @@ router.post('/image/upload', async (req, res) => {
     }
     if (entryId && !validateOperationId(operationId)) {
       return res.status(400).json({ error: '照片上传操作标识无效' });
-    }
-    if (entryId && countPhotosForEntry(originalContent, entryId) >= 9) {
-      return res.status(409).json({ error: '每条记录最多添加 9 张照片' });
     }
 
     const assetsDir = getAssetsDir(uploadDate);

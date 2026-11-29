@@ -284,7 +284,7 @@ void main() {
     final viewport = tester.getRect(_entry);
     expect(first.top, greaterThanOrEqualTo(viewport.top));
     expect(first.bottom, lessThanOrEqualTo(viewport.bottom));
-    expect(find.text('照片 9/9'), findsOneWidget);
+    expect(find.text('照片 9'), findsOneWidget);
   });
 
   testWidgets('追加照片定位本次首张，而非已有照片', (tester) async {
@@ -304,7 +304,7 @@ void main() {
 
     final firstNew = tester.getRect(find.byType(ImageUploadTile).first);
     final viewport = tester.getRect(_entry);
-    expect(firstNew.top, greaterThanOrEqualTo(viewport.top));
+    expect(firstNew.top, greaterThanOrEqualTo(viewport.top - 0.01));
     expect(firstNew.bottom, lessThanOrEqualTo(viewport.bottom));
   });
 

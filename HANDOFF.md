@@ -1,5 +1,11 @@
 # 当前交接
 
+## 1.11.10 内部发布（2026-11-30）
+
+功能分支 `feat/unlimit-entry-photos-20261129` 已完成 `1.11.10+59` 内部发布构建与文档同步（`AGENTS.md`、`CHANGELOG.md`、`README.md`、`PLAN.md`、`HANDOFF.md` 已更新），即将 squash 合并至 `main` 并推送远端。主要改动：取消单条随手记与小确幸最多 9 张关联照片的限制（客户端移除 9 张截断与上限判断，工具栏显示 `照片 N`，`EntryPhotoGrid.maxCount` 改为可空且默认不限制；服务端 `server/src/routes/diary.ts` 移除 `countPhotosForEntry` 与 `>= 9` 返回 409 拦截）；修复单条记录已有 8 张照片时新建页与编辑页点击「添加照片」因 `image_picker.pickMultiImage(limit: 1)` 抛 `ArgumentError` 且无异常提示导致完全无反应的问题（改为不传 `limit`）；补充选图防重入、选图期间禁用保存/润色与异步返回复核以及相册异常可读提示。`flutter analyze`（0 issues）、Flutter 回归测试（含此前全量 1605 项及并发竞态修复后 46 项定向回归）、服务端 16 文件 206 项测试与构建、`git diff --check` 及独立规范／需求／ponytail 评审均通过。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.11.10-内部发布版.apk`，65,371,271 字节，SHA-256 `484d4161e8d3617c8e95c1ebbb3d312de43564440285373a60d967803f4a9edf`。包名 `com.example.litchi_journal_flutter`、versionCode 59、versionName `1.11.10`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。因本次包含服务端改动，推送后 Mac mini 服务端需拉取 `main` 重新构建并重启后，单条上传超过 9 张照片才能端到端生效。
+
 ## 习惯抽屉底部滑出修复（2026-11-27，未升版）
 
 修复分支 `fix/habit-sheet-slide-bottom-20261127` 已完成并 squash 合并至 `main` 推送远端。饮水（`habit_water_sheet.dart`）、步数（`habit_steps_sheet.dart`）与长按手动时长（`habit_card.dart`）三处 `showFloraSheet` 调用补充 `slideFromBottom: true`，修复紧凑双列习惯卡片触发抽屉时从点击位置向下展开的问题，改为从底部滑出。新增 `test/habit_compact_grid_test.dart` 过渡断言，`flutter analyze`、全量 1603 项测试、`git diff --check` 与独立规范／需求双评审均通过，PLG110 已安装 `litchi-journal-1.11.9-sheet-fix.apk`（SHA-256 `3ee21ff4beab07cd3a26153f2efac96a14102133d6073db152ce60f67571c97f`）验收确认；版本号保持 `1.11.9+58` 不变，无服务端改动。

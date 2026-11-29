@@ -21,7 +21,7 @@ class EntryPhotoGrid extends StatelessWidget {
   final ValueChanged<DiaryPhoto>? onTogglePhotoRemoval;
   final ValueChanged<ImageUploadItem>? onRetryUpload;
   final ValueChanged<ImageUploadItem>? onRemoveUpload;
-  final int maxCount;
+  final int? maxCount;
 
   const EntryPhotoGrid({
     super.key,
@@ -35,7 +35,7 @@ class EntryPhotoGrid extends StatelessWidget {
     this.onTogglePhotoRemoval,
     this.onRetryUpload,
     this.onRemoveUpload,
-    this.maxCount = 9,
+    this.maxCount,
   });
 
   @override
@@ -81,7 +81,7 @@ class EntryPhotoGrid extends StatelessWidget {
             ),
           ),
         );
-        if (onAdd != null && activeCount < maxCount) {
+        if (onAdd != null && (maxCount == null || activeCount < maxCount!)) {
           children.add(_AddPhotoTile(size: size, onTap: onAdd!));
         }
 

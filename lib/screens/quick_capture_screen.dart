@@ -32,7 +32,7 @@ import '../widgets/record_time_picker_sheet.dart';
 import '../widgets/tag_picker.dart';
 
 typedef QuickCaptureImagePicker =
-    Future<List<XFile>> Function(ImageSettings settings, int limit);
+    Future<List<XFile>> Function(ImageSettings settings, int? limit);
 typedef QuickCaptureImageCompressor =
     Future<String> Function(Uint8List bytes, ImageSettings settings);
 
@@ -122,6 +122,7 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
   final Set<String> _completedPhotoRemovals = {};
   bool _entrySaved = false;
   bool _saving = false;
+  bool _pickingPhotos = false;
   bool _polishing = false;
   bool _allowPop = false;
   bool _tagPickerExpanded = false;
@@ -179,6 +180,7 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
   bool get _canSave =>
       !_saving &&
       !_polishing &&
+      !_pickingPhotos &&
       (_entrySaved
           ? _hasPendingPhotoOperations || _hasPhotoChanges
           : _controller.text.trim().isNotEmpty);
@@ -186,6 +188,7 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
   bool get _canPolish =>
       !_saving &&
       !_polishing &&
+      !_pickingPhotos &&
       !_entrySaved &&
       _controller.text.trim().isNotEmpty &&
       widget.onPolish != null;
@@ -487,54 +490,62 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
   }
 
   Future<void> _pickPhotos() async {
-    if (!_supportsPhotos || _entrySaved || _saving || _activePhotoCount >= 9) {
+    if (!_supportsPhotos ||
+        _entrySaved ||
+        _saving ||
+        _polishing ||
+        _pickingPhotos) {
       return;
     }
+    setState(() => _pickingPhotos = true);
     _focusNode.unfocus();
-    final settings = await _loadImageSettings();
-    if (!mounted) return;
-    final remaining = 9 - _activePhotoCount;
-    final picked = widget.imagePicker != null
-        ? await widget.imagePicker!(settings, remaining)
-        : await _systemImagePicker.pickMultiImage(
-            maxWidth: settings.maxLongSidePx.toDouble(),
-            maxHeight: settings.maxLongSidePx.toDouble(),
-            imageQuality: settings.initialQuality,
-            limit: remaining,
-          );
-    if (!_registerPickedFiles(picked, remaining)) return;
-    final addedPhotos = picked
-        .take(remaining)
-        .map(
-          (file) => ImageUploadItem(id: ApiClient.generateUuidV4(), file: file),
-        )
-        .toList(growable: false);
-    setState(() {
-      _newPhotos.addAll(addedPhotos);
-      for (final photo in addedPhotos) {
-        _photoKeys[photo.id] = GlobalKey();
+    try {
+      final settings = await _loadImageSettings();
+      if (!mounted || _entrySaved || _saving || _polishing) return;
+      final picked = widget.imagePicker != null
+          ? await widget.imagePicker!(settings, null)
+          : await _systemImagePicker.pickMultiImage(
+              maxWidth: settings.maxLongSidePx.toDouble(),
+              maxHeight: settings.maxLongSidePx.toDouble(),
+              imageQuality: settings.initialQuality,
+            );
+      if (!_registerPickedFiles(picked)) return;
+      final addedPhotos = picked
+          .map(
+            (file) =>
+                ImageUploadItem(id: ApiClient.generateUuidV4(), file: file),
+          )
+          .toList(growable: false);
+      setState(() {
+        _newPhotos.addAll(addedPhotos);
+        for (final photo in addedPhotos) {
+          _photoKeys[photo.id] = GlobalKey();
+        }
+        _error = null;
+      });
+      _revealPhoto(addedPhotos.first.id);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = '打开相册失败，请重试');
       }
-      _error = null;
-    });
-    _revealPhoto(addedPhotos.first.id);
+    } finally {
+      if (mounted) {
+        setState(() => _pickingPhotos = false);
+      } else {
+        _pickingPhotos = false;
+      }
+    }
   }
 
-  bool _registerPickedFiles(List<XFile> picked, int remaining) {
+  bool _registerPickedFiles(List<XFile> picked) {
     if (widget.imagePicker == null) {
       _ownedPickerFiles.addAll(picked.map((file) => file.path));
     }
-    if (!mounted || picked.isEmpty) {
+    if (!mounted || picked.isEmpty || _entrySaved || _saving || _polishing) {
       for (final file in picked) {
         _releasePickerFile(file.path);
       }
       return false;
-    }
-    final selectedPaths = picked
-        .take(remaining)
-        .map((file) => file.path)
-        .toSet();
-    for (final file in picked.skip(remaining)) {
-      if (!selectedPaths.contains(file.path)) _releasePickerFile(file.path);
     }
     return true;
   }
@@ -779,7 +790,7 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
       removedPhotoNames: _removedPhotoNames,
       apiClient: widget.apiClient!,
       date: _photoDate,
-      onAdd: !_entrySaved && _activePhotoCount < 9 ? _pickPhotos : null,
+      onAdd: !_entrySaved && !_saving && !_polishing ? _pickPhotos : null,
       onTogglePhotoRemoval: _entrySaved ? null : _toggleSavedPhotoRemoval,
       onRetryUpload: _retryPhoto,
       onRemoveUpload: _entrySaved ? null : _removePhotoUpload,
@@ -946,10 +957,7 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
   Widget _buildPhotoButton(ThemeData theme) {
     return TextButton(
       key: const Key('quick_capture_add_photo'),
-      onPressed:
-          !_entrySaved && !_saving && !_polishing && _activePhotoCount < 9
-          ? _pickPhotos
-          : null,
+      onPressed: !_entrySaved && !_saving && !_polishing ? _pickPhotos : null,
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -960,7 +968,7 @@ class _QuickCaptureScreenState extends State<QuickCaptureScreen> {
         children: [
           const FloraIcon(FloraIcons.fabPhoto, size: 16),
           const SizedBox(width: 4),
-          Text(_activePhotoCount == 0 ? '照片' : '照片 $_activePhotoCount/9'),
+          Text(_activePhotoCount == 0 ? '照片' : '照片 $_activePhotoCount'),
         ],
       ),
     );

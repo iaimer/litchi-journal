@@ -781,7 +781,7 @@ describe('entry photo associations', () => {
     expect(existsSync(join(assetsDir(2024, 3), filename))).toBe(true);
   });
 
-  it('rejects a tenth photo attached to one entry', async () => {
+  it('allows attaching more than nine photos to one entry', async () => {
     const photos = Array.from({ length: 9 }, (_, index) => {
       const photoOpId = `33333333-3333-4333-8333-${String(index).padStart(12, '0')}`;
       return `![[existing-${index}.jpg]]\n<!-- litchi-photo-of:${entryId};op:${photoOpId} -->`;
@@ -801,8 +801,8 @@ describe('entry photo associations', () => {
       res,
     );
 
-    expect(res.statusCode).toBe(409);
-    expect(readDiary(date).match(/litchi-photo-of:/g)).toHaveLength(9);
+    expect(res.statusCode).toBe(200);
+    expect(readDiary(date).match(/litchi-photo-of:/g)).toHaveLength(10);
   });
 
   it('does not treat a pasted entry marker in body text as the new entry id', async () => {

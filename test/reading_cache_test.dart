@@ -747,6 +747,9 @@ void main() {
       find.byType(DiaryMarkdownView),
     );
     expect(view.readOnly, isTrue);
+    expect(view.onEntryEdit, isNull);
+    expect(view.onEntryEditWithEntryId, isNull);
+    expect(find.byTooltip('更多操作'), findsNothing);
     await tester.tap(
       find.byKey(const Key('historical_quick_record_fab')),
       warnIfMissed: false,

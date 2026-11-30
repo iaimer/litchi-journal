@@ -45,7 +45,8 @@ class GenericSectionCard extends StatelessWidget {
     String? entryId,
   )?
   onTimelineEditWithEntryId;
-  final Future<void> Function()? onTimelineEditCompleted;
+  final Future<void> Function(QuickCaptureResult result)?
+  onTimelineEditCompleted;
   final TagConfig? tagConfig;
   final TagSettings? tagSettings;
   final DateTime? recordDate;
@@ -509,7 +510,7 @@ class _EditableEntryRow extends StatefulWidget {
     String? entryId,
   )?
   onEditWithEntryId;
-  final Future<void> Function()? onEditCompleted;
+  final Future<void> Function(QuickCaptureResult result)? onEditCompleted;
   final TagConfig? tagConfig;
   final TagSettings? tagSettings;
   final Color? accentColor;
@@ -649,7 +650,7 @@ class _EditableEntryRowState extends State<_EditableEntryRow> {
     if (!mounted || result == null || result == QuickCaptureResult.discarded) {
       return;
     }
-    await widget.onEditCompleted?.call();
+    await widget.onEditCompleted?.call(result);
   }
 
   Future<void> _openActions() async {

@@ -56,7 +56,7 @@ class DiaryMarkdownView extends StatelessWidget {
     String? entryId,
   )?
   onEntryEditWithEntryId;
-  final Future<void> Function()? onEntryEditCompleted;
+  final Future<void> Function(QuickCaptureResult result)? onEntryEditCompleted;
   final Future<PolishResult> Function(String content, EntryType entryType)?
   onEntryPolish;
   final TagConfig? tagConfig;
@@ -471,6 +471,7 @@ class DiaryMarkdownView extends StatelessWidget {
               ? (rawLine, content, tags, time) =>
                     onEntryEdit!('reflection', rawLine, content, tags, time)
               : null,
+          onTimelineEditCompleted: onEntryEditCompleted,
           tagConfig: tagConfig,
           tagSettings: tagSettings,
           recordDate: date,

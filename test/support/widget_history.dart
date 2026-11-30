@@ -709,5 +709,239 @@ void registerHistoryTests() {
       expect(requestBody['time'], matches(RegExp(r'^\d{2}:\d{2}$')));
       expect(find.text('已补录'), findsOneWidget);
     });
+
+    testWidgets('历史详情页允许编辑随手记并补传照片，且不显示删除入口', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var currentRaw =
+          '# 2026-06-08\n\n'
+          '## ✍️ 随手记 & 灵感\n'
+          '- **18:00** 遛娃漏传了照片\n\n'
+          '## 🌟 今日小确幸\n'
+          '- **20:00** 晚风很舒服\n\n'
+          '### 💡 觉察与迭代\n'
+          '- **21:00** 慢下来更好\n';
+      Map<String, dynamic>? editBody;
+      Map<String, dynamic>? uploadBody;
+      var diaryGetCalls = 0;
+
+      final client = ApiClient(
+        ApiConfig(baseUrl: 'https://test.local', token: 'test'),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/v1/diary/2026-06-08') {
+            diaryGetCalls++;
+            return http.Response(
+              jsonEncode({'date': '2026-06-08', 'raw': currentRaw}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/api/v1/diary/edit-entry') {
+            editBody = jsonDecode(request.body) as Map<String, dynamic>;
+            currentRaw = currentRaw.replaceFirst(
+              '- **18:00** 遛娃漏传了照片',
+              '${editBody!['replacement']}\n<!-- litchi-entry-id:${editBody!['entryId']} -->',
+            );
+            return http.Response(jsonEncode({'success': true}), 200);
+          }
+          if (request.url.path == '/api/v1/diary/image/upload') {
+            uploadBody = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode({'success': true, 'filename': 'photo-20260608-001.jpg'}),
+              200,
+            );
+          }
+          if (request.url.path == '/api/v1/settings/tags') {
+            return http.Response('{}', 404);
+          }
+          return http.Response('{}', 404);
+        }),
+        uploadBodyEncoder: _encodeUploadBodyForTest,
+      );
+
+      final image = img.Image(width: 8, height: 8);
+      _fillSolidImage(image);
+      final bytes = Uint8List.fromList(img.encodeJpg(image));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReadOnlyDiaryScreen(
+            date: DateTime(2026, 6, 8),
+            apiClient: client,
+            imageCompressor: (bytes, settings) async =>
+                ImageCompressService.fromSettings(
+                  settings,
+                ).compressToBase64(bytes),
+            imagePicker: (_, _) async => [
+              XFile.fromData(bytes, name: 'missed.jpg', mimeType: 'image/jpeg'),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final moreButtons = find.byTooltip('更多操作');
+      expect(moreButtons, findsNWidgets(3));
+      final getsBeforeEdit = diaryGetCalls;
+
+      await tester.tap(moreButtons.first);
+      await tester.pumpAndSettle();
+      expect(find.text('编辑'), findsOneWidget);
+      expect(find.text('删除'), findsNothing);
+
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+      expect(find.byType(QuickCaptureScreen), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '遛娃补传了照片');
+      await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(editBody, isNotNull);
+      expect(editBody!['date'], '2026-06-08');
+      expect(editBody!['section'], 'quick_notes');
+      expect(editBody!['replacement'], contains('遛娃补传了照片'));
+      expect(editBody!['entryId'], isNotEmpty);
+
+      expect(uploadBody, isNotNull);
+      expect(uploadBody!['date'], '2026-06-08');
+      expect(uploadBody!['entryId'], editBody!['entryId']);
+      expect(diaryGetCalls, greaterThan(getsBeforeEdit));
+      expect(find.text('已更新'), findsOneWidget);
+      expect(find.text('遛娃补传了照片'), findsOneWidget);
+    });
+
+    testWidgets('历史详情页编辑随手记补传照片失败后离开不弹已更新但刷新正文', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var currentRaw =
+          '# 2026-06-08\n\n## ✍️ 随手记 & 灵感\n- **18:00** 原有记录\n';
+      var diaryGetCalls = 0;
+
+      final client = ApiClient(
+        ApiConfig(baseUrl: 'https://test.local', token: 'test'),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/v1/diary/2026-06-08') {
+            diaryGetCalls++;
+            return http.Response(
+              jsonEncode({'date': '2026-06-08', 'raw': currentRaw}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/api/v1/diary/edit-entry') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            currentRaw = currentRaw.replaceFirst(
+              '- **18:00** 原有记录',
+              '${body['replacement']}\n<!-- litchi-entry-id:${body['entryId']} -->',
+            );
+            return http.Response(jsonEncode({'success': true}), 200);
+          }
+          if (request.url.path == '/api/v1/diary/image/upload') {
+            return http.Response(jsonEncode({'error': 'server error'}), 500);
+          }
+          return http.Response('{}', 404);
+        }),
+        uploadBodyEncoder: _encodeUploadBodyForTest,
+      );
+
+      final image = img.Image(width: 8, height: 8);
+      _fillSolidImage(image);
+      final bytes = Uint8List.fromList(img.encodeJpg(image));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReadOnlyDiaryScreen(
+            date: DateTime(2026, 6, 8),
+            apiClient: client,
+            imageCompressor: (bytes, settings) async =>
+                ImageCompressService.fromSettings(
+                  settings,
+                ).compressToBase64(bytes),
+            imagePicker: (_, _) async => [
+              XFile.fromData(bytes, name: 'fail.jpg', mimeType: 'image/jpeg'),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final getsBeforeEdit = diaryGetCalls;
+
+      await tester.tap(find.byTooltip('更多操作').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '仅文字保存成功');
+      await tester.tap(find.byKey(const Key('quick_capture_add_photo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('已更新'), findsNothing);
+      expect(find.text('文字已保存，部分照片操作未完成，请重试'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('放弃'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('已更新'), findsNothing);
+      expect(diaryGetCalls, greaterThan(getsBeforeEdit));
+      expect(find.text('仅文字保存成功'), findsOneWidget);
+    });
+
+    testWidgets('历史详情页支持编辑觉察（无照片入口）且保存后刷新', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var currentRaw =
+          '# 2026-06-08\n\n### 💡 觉察与迭代\n- **21:00** 原有觉察\n';
+
+      final client = ApiClient(
+        ApiConfig(baseUrl: 'https://test.local', token: 'test'),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/v1/diary/2026-06-08') {
+            return http.Response(
+              jsonEncode({'date': '2026-06-08', 'raw': currentRaw}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/api/v1/diary/edit-entry') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            currentRaw = currentRaw.replaceFirst(
+              '- **21:00** 原有觉察',
+              body['replacement'] as String,
+            );
+            return http.Response(jsonEncode({'success': true}), 200);
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReadOnlyDiaryScreen(
+            date: DateTime(2026, 6, 8),
+            apiClient: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('更多操作').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('quick_capture_add_photo')), findsNothing);
+      await tester.enterText(find.byType(TextField), '更新后的觉察');
+      await tester.tap(find.widgetWithText(ElevatedButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('已更新'), findsOneWidget);
+      expect(find.text('更新后的觉察'), findsOneWidget);
+    });
   });
 }

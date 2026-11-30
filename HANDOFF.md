@@ -1,5 +1,11 @@
 # 当前交接
 
+## 1.11.11 内部发布（2026-11-30）
+
+功能分支 `feat/history-entry-edit-20261130` 已完成 `1.11.11+60` 内部发布构建与文档同步（`AGENTS.md`、`CHANGELOG.md`、`README.md`、`PLAN.md`、`HANDOFF.md` 已更新），即将 squash 合并至 `main` 并推送远端。主要改动：在历史详情页（`ReadOnlyDiaryScreen`）为已联网确认的随手记、小确幸和觉察接入编辑、润色及照片增删回调（随手记与小确幸可补传或移除照片），不开放删除入口防误删；捕获打开时的原文快照 `sourceRaw` 传入 `expectedRaw` 防止覆盖外部变更；将 `onEntryEditCompleted` 扩展为接收 `QuickCaptureResult` 并透传至 `ReviewCard`，仅在全部保存成功时弹出「已更新」提示，部分照片失败时不弹虚假成功提示但仍刷新已落盘正文；离线缓存态与习惯、今日回顾、旧焦虑及旧独立影像继续保持只读。`flutter analyze`（0 issues）、全量 1609 项 Flutter 测试、`git diff --check` 及独立 ponytail / 规范 / 需求评审均通过；纯客户端改动，无服务端变更。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.11.11-内部发布版.apk`，65,371,403 字节，SHA-256 `9d7d701553e3c4d9cc1da1082e88ed7da1bba71bd2a061d36db033c4d077043f`。包名 `com.example.litchi_journal_flutter`、versionCode 60、versionName `1.11.11`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。
+
 ## 1.11.10 内部发布（2026-11-30）
 
 功能分支 `feat/unlimit-entry-photos-20261129` 已完成 `1.11.10+59` 内部发布构建与文档同步（`AGENTS.md`、`CHANGELOG.md`、`README.md`、`PLAN.md`、`HANDOFF.md` 已更新），即将 squash 合并至 `main` 并推送远端。主要改动：取消单条随手记与小确幸最多 9 张关联照片的限制（客户端移除 9 张截断与上限判断，工具栏显示 `照片 N`，`EntryPhotoGrid.maxCount` 改为可空且默认不限制；服务端 `server/src/routes/diary.ts` 移除 `countPhotosForEntry` 与 `>= 9` 返回 409 拦截）；修复单条记录已有 8 张照片时新建页与编辑页点击「添加照片」因 `image_picker.pickMultiImage(limit: 1)` 抛 `ArgumentError` 且无异常提示导致完全无反应的问题（改为不传 `limit`）；补充选图防重入、选图期间禁用保存/润色与异步返回复核以及相册异常可读提示。`flutter analyze`（0 issues）、Flutter 回归测试（含此前全量 1605 项及并发竞态修复后 46 项定向回归）、服务端 16 文件 206 项测试与构建、`git diff --check` 及独立规范／需求／ponytail 评审均通过。

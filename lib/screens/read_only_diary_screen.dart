@@ -10,6 +10,7 @@ import '../models/tag_config.dart';
 import '../models/tag_settings.dart';
 import '../services/ai_config_repository.dart';
 import '../services/api_client.dart';
+import '../services/entry_line_builder.dart';
 import '../services/failure_messages.dart';
 import '../services/draft_repository.dart';
 import '../services/image_settings_repository.dart';
@@ -34,7 +35,7 @@ typedef HistoricalImagePicker = QuickCaptureImagePicker;
 typedef HistoricalImageCompressor = QuickCaptureImageCompressor;
 
 /// 历史日记详情页。
-/// 已有内容保持只读，只允许补录随手记、觉察和小确幸。
+/// 支持补录及编辑随手记、觉察和小确幸（不含删除），其余历史内容保持只读。
 class ReadOnlyDiaryScreen extends StatefulWidget {
   final DateTime date;
   final ApiClient apiClient;
@@ -218,6 +219,39 @@ class _ReadOnlyDiaryScreenState extends State<ReadOnlyDiaryScreen>
     }
   }
 
+  Future<void> _handleEntryEdit(
+    String sectionKey,
+    String rawLine,
+    String content,
+    List<String> tags,
+    String time, {
+    String? entryId,
+    String? expectedRaw,
+  }) async {
+    final replacement = rebuildTimelineLine(
+      rawLine: rawLine,
+      content: content,
+      tags: tags,
+      time: time,
+    );
+    final ok = await widget.apiClient.editEntry(
+      widget.date,
+      section: sectionKey,
+      target: rawLine,
+      replacement: replacement,
+      entryId: entryId,
+      expectedRaw: expectedRaw,
+    );
+    if (!ok) throw Exception('更新失败');
+  }
+
+  Future<void> _handleEntryEditCompleted(QuickCaptureResult result) async {
+    if (result == QuickCaptureResult.saved && mounted) {
+      showFloraSuccessSnackBar(context, '已更新');
+    }
+    await _loadDiary();
+  }
+
   Future<PolishResult> _polish(String content, EntryType entryType) async {
     final aiConfig = await AIConfigRepository().loadAIConfig();
     if (!aiConfig.isUsable) {
@@ -294,6 +328,7 @@ class _ReadOnlyDiaryScreenState extends State<ReadOnlyDiaryScreen>
         ),
       );
     }
+    final sourceRaw = _diary?.raw;
     return RefreshIndicator(
       onRefresh: _loadDiary,
       edgeOffset: _headerInset,
@@ -316,15 +351,42 @@ class _ReadOnlyDiaryScreenState extends State<ReadOnlyDiaryScreen>
               ReadingCacheStatus(message: _error),
             if (_verified && _error != null) _buildInlineError(theme),
             DiaryMarkdownView(
-              markdown: _diary?.raw ?? '',
+              markdown: sourceRaw ?? '',
               onHabitUpdate: null,
               onEntryDelete: null,
-              onEntryEdit: null,
+              onEntryEdit: !_verified
+                  ? null
+                  : (section, line, content, tags, time) => _handleEntryEdit(
+                      section,
+                      line,
+                      content,
+                      tags,
+                      time,
+                      expectedRaw: sourceRaw,
+                    ),
+              onEntryEditWithEntryId: !_verified
+                  ? null
+                  : (section, rawLine, content, tags, time, id) =>
+                        _handleEntryEdit(
+                          section,
+                          rawLine,
+                          content,
+                          tags,
+                          time,
+                          entryId: id,
+                          expectedRaw: sourceRaw,
+                        ),
+              onEntryEditCompleted: _handleEntryEditCompleted,
+              onEntryPolish: _verified ? _polish : null,
+              tagConfig: _tagConfig ?? DefaultTagConfig.value,
+              tagSettings: _tagSettings,
               onGenerateCoach: null,
               apiClient: widget.apiClient,
               date: widget.date,
               readOnly: true,
               hiddenSections: const {'tomorrow', 'habits'},
+              imagePicker: widget.imagePicker,
+              imageCompressor: widget.imageCompressor,
             ),
           ],
           const SizedBox(height: 96),

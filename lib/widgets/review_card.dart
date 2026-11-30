@@ -4,6 +4,7 @@ import '../models/diary_document.dart';
 import '../models/polish_result.dart';
 import '../models/tag_config.dart';
 import '../models/tag_settings.dart';
+import '../screens/quick_capture_screen.dart';
 import 'entry_type.dart';
 import 'generic_section_card.dart';
 
@@ -19,6 +20,8 @@ class ReviewCard extends StatelessWidget {
     String time,
   )?
   onTimelineEdit;
+  final Future<void> Function(QuickCaptureResult result)?
+  onTimelineEditCompleted;
   final TagConfig? tagConfig;
   final TagSettings? tagSettings;
   final DateTime? recordDate;
@@ -32,6 +35,7 @@ class ReviewCard extends StatelessWidget {
     this.accentColor,
     this.onTimelineDelete,
     this.onTimelineEdit,
+    this.onTimelineEditCompleted,
     this.tagConfig,
     this.tagSettings,
     this.recordDate,
@@ -46,6 +50,7 @@ class ReviewCard extends StatelessWidget {
       accentColor: accentColor,
       onTimelineDelete: onTimelineDelete,
       onTimelineEdit: onTimelineEdit,
+      onTimelineEditCompleted: onTimelineEditCompleted,
       tagConfig: tagConfig,
       tagSettings: tagSettings,
       recordDate: recordDate,

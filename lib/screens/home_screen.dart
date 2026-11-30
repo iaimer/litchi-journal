@@ -1615,8 +1615,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                       entryId: id,
                                                       expectedRaw: sourceRaw,
                                                     ),
-                                              onEntryEditCompleted:
-                                                  _loadDiarySilently,
+                                              onEntryEditCompleted: (_) =>
+                                                  _loadDiarySilently(),
                                               onEntryPolish: _verified
                                                   ? _handlePolish
                                                   : null,

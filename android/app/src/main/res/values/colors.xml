@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="focus_notif_primary">#181C1B</color>
+    <color name="focus_notif_secondary">#66706D</color>
+    <color name="focus_notif_btn_secondary_bg">#EAEFED</color>
+    <color name="focus_notif_btn_secondary_fg">#1E2624</color>
+    <color name="focus_notif_btn_stop_bg">#E85D4A</color>
+    <color name="focus_notif_btn_stop_fg">#FFFFFF</color>
+</resources>

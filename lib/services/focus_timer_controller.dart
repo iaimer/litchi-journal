@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/focus_timer.dart';
+import 'focus_timer_notification_bridge.dart';
 import 'focus_timer_repository.dart';
 import 'operation_id.dart';
 
@@ -10,6 +11,7 @@ import 'operation_id.dart';
 class FocusTimerController extends ChangeNotifier {
   final FocusTimerRepository _repository;
   final DateTime Function() _now;
+  final FocusTimerNotificationBridge _notificationBridge;
 
   FocusTimerSession? _session;
   Timer? _ticker;
@@ -18,12 +20,22 @@ class FocusTimerController extends ChangeNotifier {
   bool _saveCleanupFailed = false;
   Object? _saveError;
   Future<void>? _loadFuture;
+  int _finishRequestVersion = 0;
+
+  void Function({required bool openFinish})? onOpenRequested;
+
+  int get finishRequestVersion => _finishRequestVersion;
 
   FocusTimerController({
     FocusTimerRepository? repository,
     DateTime Function()? now,
+    FocusTimerNotificationBridge? notificationBridge,
   }) : _repository = repository ?? FocusTimerRepository(),
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _notificationBridge =
+           notificationBridge ?? MethodChannelFocusTimerNotificationBridge() {
+    _notificationBridge.setActionHandler(_handleNotificationAction);
+  }
 
   FocusTimerSession? get session => _session;
   bool get isBusy => _busy;
@@ -98,6 +110,7 @@ class FocusTimerController extends ChangeNotifier {
       await _repository.clear();
       _session = null;
       _stopTicker();
+      _syncNotification();
       return true;
     } catch (_) {
       return false;
@@ -136,11 +149,13 @@ class FocusTimerController extends ChangeNotifier {
       await _repository.save(frozen);
       _session = frozen;
       _stopTicker();
+      _syncNotification();
       _notify();
       if (!await onSave(frozen, frozen.pendingSaveMinutes!)) return false;
       _saveCleanupFailed = !await _repository.clearAfterSave();
       _session = null;
       _stopTicker();
+      _syncNotification();
       return true;
     } catch (error) {
       _saveError = error;
@@ -165,6 +180,7 @@ class FocusTimerController extends ChangeNotifier {
       // 服务端已经成功写入时，当前内存会话必须停止，不能让用户再次提交。
       _session = null;
       _stopTicker();
+      _syncNotification();
       _busy = false;
       _notify();
     }
@@ -174,6 +190,7 @@ class FocusTimerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stopTicker();
+    _notificationBridge.dispose();
     super.dispose();
   }
 
@@ -190,6 +207,7 @@ class FocusTimerController extends ChangeNotifier {
       _session = loaded;
       if (_session?.isRunning == true) _startTicker();
     }
+    _syncNotification();
     _notify();
   }
 
@@ -209,6 +227,7 @@ class FocusTimerController extends ChangeNotifier {
       } else {
         _stopTicker();
       }
+      _syncNotification();
       return true;
     } catch (_) {
       return false;
@@ -216,6 +235,41 @@ class FocusTimerController extends ChangeNotifier {
       _busy = false;
       _notify();
     }
+  }
+
+  Future<void> _handleNotificationAction(String action) async {
+    if (_disposed) return;
+    await load();
+    if (_disposed) return;
+    final current = _session;
+    if (current == null) return;
+    switch (action) {
+      case 'toggle_pause':
+        if (current.hasPendingSave) {
+          onOpenRequested?.call(openFinish: true);
+        } else if (current.isRunning) {
+          await pause();
+        } else if (current.isPaused) {
+          await resume();
+        }
+      case 'open_timer':
+        onOpenRequested?.call(openFinish: false);
+      case 'open_finish':
+        _finishRequestVersion++;
+        _notify();
+        onOpenRequested?.call(openFinish: true);
+    }
+  }
+
+  void _syncNotification() {
+    final now = _now();
+    unawaited(
+      _notificationBridge.sync(
+        _session,
+        elapsedSeconds: _session?.elapsedSeconds(now) ?? 0,
+        now: now,
+      ),
+    );
   }
 
   void _startTicker() {

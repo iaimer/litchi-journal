@@ -1,5 +1,11 @@
 # 当前交接
 
+## 1.11.12 内部发布（2026-11-30）
+
+功能分支 `feat/focus-timer-note-and-notification-20261130` 已完成 `1.11.12+61` 内部发布构建与文档同步（`pubspec.yaml`、`CHANGELOG.md`、`PLAN.md`、`HANDOFF.md` 已更新），并 squash 合并至 `main` 推送远端。主要改动：专注计时结束确认抽屉改为底部滑出并支持键盘避让，满 1 分钟时提供可选「顺手记一句今天的收获？」输入，保存时长后自动写入带匹配有效标签（`reading` → `阅读笔记`，`language` → `语言学习`）的随手记，顺手记失败时不回滚已保存时长并明确提示；新增 Android 通知栏与锁屏常驻专注计时条（原生 `RemoteViews` + `DecoratedCustomViewStyle`，左侧 28sp 加粗等宽 `<Chronometer>` 实时走字与习惯状态，右侧 40dp 圆形暂停／继续与结束按钮，浅深色自动适配，状态栏小图标同步对应习惯矢量图标，点击卡片直达专注页，并锁定 `lastChronometerBaseElapsedMs` 锚点避免回前台重置计时）；同时将 `PLAN.md` 后续方向分层整理为「近期优先」与「远期备忘」。`flutter analyze`（0 issues）、全量 1614 项 Flutter 测试、`git diff --check`、独立规范／需求双评审及最终 Kotlin 锚点修复均通过，无服务端改动。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.11.12-内部发布版.apk`（并已同步至手机 `Download/荔枝日记-1.11.12-内部发布版.apk`），65,459,603 字节，SHA-256 `0ce13009834b61520636ae42b11be17f8ac5a7cf24682f166e4a998fa6945d27`。包名 `com.example.litchi_journal_flutter`、versionCode 61、versionName `1.11.12`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。
+
 ## 1.11.11 内部发布（2026-11-30）
 
 功能分支 `feat/history-entry-edit-20261130` 已完成 `1.11.11+60` 内部发布构建与文档同步（`AGENTS.md`、`CHANGELOG.md`、`README.md`、`PLAN.md`、`HANDOFF.md` 已更新），即将 squash 合并至 `main` 并推送远端。主要改动：在历史详情页（`ReadOnlyDiaryScreen`）为已联网确认的随手记、小确幸和觉察接入编辑、润色及照片增删回调（随手记与小确幸可补传或移除照片），不开放删除入口防误删；捕获打开时的原文快照 `sourceRaw` 传入 `expectedRaw` 防止覆盖外部变更；将 `onEntryEditCompleted` 扩展为接收 `QuickCaptureResult` 并透传至 `ReviewCard`，仅在全部保存成功时弹出「已更新」提示，部分照片失败时不弹虚假成功提示但仍刷新已落盘正文；离线缓存态与习惯、今日回顾、旧焦虑及旧独立影像继续保持只读。`flutter analyze`（0 issues）、全量 1609 项 Flutter 测试、`git diff --check` 及独立 ponytail / 规范 / 需求评审均通过；纯客户端改动，无服务端变更。

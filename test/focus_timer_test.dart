@@ -4,13 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:litchi_journal_flutter/models/default_tag_config.dart';
 import 'package:litchi_journal_flutter/models/diary_document.dart';
 import 'package:litchi_journal_flutter/models/focus_timer.dart';
 import 'package:litchi_journal_flutter/models/habit_settings.dart';
+import 'package:litchi_journal_flutter/models/tag_config.dart';
 import 'package:litchi_journal_flutter/screens/focus_timer_screen.dart';
 import 'package:litchi_journal_flutter/services/api_config.dart';
 import 'package:litchi_journal_flutter/services/api_client.dart';
 import 'package:litchi_journal_flutter/services/focus_timer_controller.dart';
+import 'package:litchi_journal_flutter/services/focus_timer_notification_bridge.dart';
 import 'package:litchi_journal_flutter/services/focus_timer_repository.dart';
 import 'package:litchi_journal_flutter/services/markdown_parser.dart';
 import 'package:litchi_journal_flutter/widgets/habit_card.dart';
@@ -1111,6 +1114,239 @@ void main() {
       expect(result?.minutes, 15);
     },
   );
+
+  test('resolveFocusHabitAutoTags maps reading/language and skips deleted tags', () {
+    expect(
+      resolveFocusHabitAutoTags('reading', '阅读', DefaultTagConfig.value),
+      ['阅读笔记'],
+    );
+    expect(
+      resolveFocusHabitAutoTags('language', '学语言', DefaultTagConfig.value),
+      ['语言学习'],
+    );
+    expect(
+      resolveFocusHabitAutoTags(
+        'reading',
+        '阅读',
+        const TagConfig(domains: [], methods: []),
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('focus timer finish sheet saves optional quick note', (
+    tester,
+  ) async {
+    final storage = _MemoryFocusStorage();
+    var now = DateTime(2026, 11, 30, 21);
+    final controller = FocusTimerController(
+      repository: FocusTimerRepository(storage: storage),
+      now: () => now,
+      notificationBridge: NoopFocusTimerNotificationBridge(),
+    );
+    await controller.start(_target());
+    now = now.add(const Duration(minutes: 2));
+
+    var savedMinutes = 0;
+    String? savedNote;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FocusTimerScreen(
+          controller: controller,
+          onSave: (_, minutes) async {
+            savedMinutes = minutes;
+            return true;
+          },
+          onSaveNote: (_, note) async {
+            savedNote = note;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('focus_finish_note_field')),
+      '读完第三章，收获很大',
+    );
+    await tester.tap(find.text('保存 2 分钟'));
+    await tester.pumpAndSettle();
+
+    expect(savedMinutes, 2);
+    expect(savedNote, '读完第三章，收获很大');
+    expect(storage.value, isNull);
+    controller.dispose();
+  });
+
+  testWidgets('focus timer keeps saved duration when optional note fails', (
+    tester,
+  ) async {
+    final storage = _MemoryFocusStorage();
+    var now = DateTime(2026, 11, 30, 21);
+    final controller = FocusTimerController(
+      repository: FocusTimerRepository(storage: storage),
+      now: () => now,
+      notificationBridge: NoopFocusTimerNotificationBridge(),
+    );
+    await controller.start(_target());
+    now = now.add(const Duration(minutes: 3));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<bool>(
+                  builder: (_) => FocusTimerScreen(
+                    controller: controller,
+                    onSave: (_, _) async => true,
+                    onSaveNote: (_, _) async => false,
+                  ),
+                ),
+              ),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('focus_finish_note_field')),
+      '记录一句',
+    );
+    await tester.tap(find.text('保存 3 分钟'));
+    await tester.pumpAndSettle();
+
+    expect(storage.value, isNull);
+    expect(find.textContaining('时长已保存，但顺手记发送失败'), findsOneWidget);
+    controller.dispose();
+  });
+
+  test('FocusTimerController syncs notification bridge and handles native actions', () async {
+    final storage = _MemoryFocusStorage();
+    final bridge = _FakeFocusNotificationBridge();
+    var now = DateTime(2026, 11, 30, 21);
+    final controller = FocusTimerController(
+      repository: FocusTimerRepository(storage: storage),
+      now: () => now,
+      notificationBridge: bridge,
+    );
+    bool? openedWithFinish;
+    controller.onOpenRequested = ({required bool openFinish}) {
+      openedWithFinish = openFinish;
+    };
+
+    await controller.start(_target());
+    expect(bridge.lastSession?.isRunning, isTrue);
+
+    now = now.add(const Duration(seconds: 45));
+    await bridge.triggerAction('toggle_pause');
+    expect(controller.session?.isPaused, isTrue);
+    expect(bridge.lastSession?.isRunning, isFalse);
+    expect(bridge.lastElapsedSeconds, 45);
+
+    await bridge.triggerAction('toggle_pause');
+    expect(controller.session?.isRunning, isTrue);
+
+    await bridge.triggerAction('open_finish');
+    expect(openedWithFinish, isTrue);
+    expect(controller.finishRequestVersion, 1);
+
+    await controller.discard();
+    expect(bridge.lastSession, isNull);
+    controller.dispose();
+  });
+
+  testWidgets('focus timer skips empty note, hides note under 1 min, and supports openFinishOnStart', (
+    tester,
+  ) async {
+    final storage = _MemoryFocusStorage();
+    var now = DateTime(2026, 11, 30, 21);
+    final controller = FocusTimerController(
+      repository: FocusTimerRepository(storage: storage),
+      now: () => now,
+      notificationBridge: NoopFocusTimerNotificationBridge(),
+    );
+    await controller.start(_target());
+    now = now.add(const Duration(seconds: 30));
+
+    var noteCalls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FocusTimerScreen(
+          controller: controller,
+          onSave: (_, _) async => true,
+          onSaveNote: (_, _) async {
+            noteCalls++;
+            return true;
+          },
+          openFinishOnStart: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('结束这次专注？'), findsOneWidget);
+    expect(find.byKey(const Key('focus_finish_note_field')), findsNothing);
+
+    Navigator.of(tester.element(find.text('结束这次专注？'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    now = now.add(const Duration(minutes: 2));
+    await tester.tap(find.text('完成'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(
+      find.byKey(const Key('focus_finish_note_field')),
+      '   ',
+    );
+    await tester.tap(find.text('保存 2 分钟'));
+    await tester.pumpAndSettle();
+
+    expect(noteCalls, 0);
+    expect(storage.value, isNull);
+    controller.dispose();
+  });
+}
+
+class _FakeFocusNotificationBridge implements FocusTimerNotificationBridge {
+  FocusTimerSession? lastSession;
+  int lastElapsedSeconds = 0;
+  FocusTimerNotificationActionHandler? _handler;
+
+  Future<void> triggerAction(String action) async {
+    await _handler?.call(action);
+  }
+
+  @override
+  Future<void> sync(
+    FocusTimerSession? session, {
+    required int elapsedSeconds,
+    required DateTime now,
+  }) async {
+    lastSession = session;
+    lastElapsedSeconds = elapsedSeconds;
+  }
+
+  @override
+  void setActionHandler(FocusTimerNotificationActionHandler? handler) {
+    _handler = handler;
+  }
+
+  @override
+  void dispose() {
+    _handler = null;
+  }
 }
 
 class _DurationCapturingClient extends http.BaseClient {

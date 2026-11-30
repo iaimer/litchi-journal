@@ -152,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   TagSettings? _tagSettings;
   final _scrollController = ScrollController();
   late final FocusTimerController _focusTimerController;
+  bool _focusTimerOpen = false;
   bool _generatingCoach = false;
   String? _coachError;
   int _coachRun = 0;
@@ -205,7 +206,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onReadingScroll);
-    _focusTimerController = FocusTimerController();
+    _focusTimerController = FocusTimerController()
+      ..onOpenRequested = ({required bool openFinish}) {
+        if (!mounted || _focusTimerOpen) return;
+        unawaited(_openFocusTimer(openFinishOnStart: openFinish));
+      };
     unawaited(_focusTimerController.load());
     _loadDiary();
     _loadTagConfig();
@@ -730,16 +735,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return true;
   }
 
-  Future<void> _openFocusTimer() async {
-    if (!mounted || _focusTimerController.session == null) return;
-    await Navigator.of(context).push<bool>(
-      FloraPageRoute(
-        builder: (_) => FocusTimerScreen(
-          controller: _focusTimerController,
-          onSave: _saveFocusDuration,
+  Future<void> _openFocusTimer({bool openFinishOnStart = false}) async {
+    if (!mounted || _focusTimerController.session == null || _focusTimerOpen) {
+      return;
+    }
+    _focusTimerOpen = true;
+    try {
+      await Navigator.of(context).push<bool>(
+        FloraPageRoute(
+          builder: (_) => FocusTimerScreen(
+            controller: _focusTimerController,
+            onSave: _saveFocusDuration,
+            onSaveNote: _saveFocusNote,
+            openFinishOnStart: openFinishOnStart,
+          ),
         ),
-      ),
+      );
+    } finally {
+      _focusTimerOpen = false;
+    }
+  }
+
+  Future<bool> _saveFocusNote(FocusTimerSession session, String note) async {
+    if (!_verified) return false;
+    final tags = resolveFocusHabitAutoTags(
+      session.habitKey,
+      session.displayName,
+      _effectiveTagConfig,
     );
+    final ok = await widget.apiClient.appendQuickNote(
+      session.diaryDate,
+      note,
+      tags: tags,
+    );
+    if (ok && mounted) _loadDiarySilently();
+    return ok;
   }
 
   Future<bool> _saveFocusDuration(

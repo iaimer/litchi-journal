@@ -891,7 +891,7 @@ ApiClient _client({
       if (todayMemory && request.url.path.startsWith('/api/v1/diary/')) {
         return _json({
           'date': request.url.path.split('/').last,
-          'raw': '## 影像记录\n![[photo-1.png]]',
+          'raw': '## ✨ 每日小确幸\n- **09:00** 晨光里的热美式\n\n## 影像记录\n![[photo-1.png]]',
           'sections': {},
         });
       }

@@ -1,5 +1,11 @@
 # 当前交接
 
+## 1.11.13 内部发布（2026-12-01）
+
+功能分支 `feat/random-walk-card-20261201` 已完成 `1.11.13+62` 内部发布构建与文档同步（`pubspec.yaml`、`CHANGELOG.md`、`PLAN.md`、`HANDOFF.md` 已更新），并 squash 合并至 `main` 推送远端。主要改动：过往页「随机漫步」升级为类似 Google 相册回忆卡片的沉浸式底图卡片（照片铺满 16dp 大圆角底图、底部深色渐变遮罩、顶部轻徽章与多图计数、下方白色日期大标题与最多 3 行日记正文，支持 320dp 与 4× 大字体自然增高及高对比度适配）；`PastMemoryService` 严格按「小确幸 → 觉察 → 随手记」提取正文且不扩展至当日回顾，新增 `pickRandomWalkEntry` 自动跳过纯图／纯回顾日期并在全部有效日看尽后稳定轮换，全链路携带 `readingCache.dataGeneration` 与 `_shuffleGeneration` 并发／缓存失效保护，详情编辑返回自动刷新顶部卡片；过往页右上角日历左侧随机按钮改为「换一条」，不再新增按钮；同步在 `PLAN.md` 移除不再做的系统分享面板及重复的小确幸盲盒并收拢为月报统计与 AI 持续观察。`flutter analyze`（0 issues）、全量 1623 项 Flutter 测试、`git diff --check` 与独立规范／需求双评审均通过，无服务端改动；用户已初步试看沉浸底图测试版效果并同意进入发布。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.11.13-内部发布版.apk`（并已同步至手机 `Download/荔枝日记-1.11.13-内部发布版.apk`），65,476,279 字节，SHA-256 `5f8216d55f6fa57844d783ca22286fc13f0adcc2f763b26a7b27142a9bd380ad`。包名 `com.example.litchi_journal_flutter`、versionCode 62、versionName `1.11.13`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。
+
 ## 1.11.12 内部发布（2026-11-30）
 
 功能分支 `feat/focus-timer-note-and-notification-20261130` 已完成 `1.11.12+61` 内部发布构建与文档同步（`pubspec.yaml`、`CHANGELOG.md`、`PLAN.md`、`HANDOFF.md` 已更新），并 squash 合并至 `main` 推送远端。主要改动：专注计时结束确认抽屉改为底部滑出并支持键盘避让，满 1 分钟时提供可选「顺手记一句今天的收获？」输入，保存时长后自动写入带匹配有效标签（`reading` → `阅读笔记`，`language` → `语言学习`）的随手记，顺手记失败时不回滚已保存时长并明确提示；新增 Android 通知栏与锁屏常驻专注计时条（原生 `RemoteViews` + `DecoratedCustomViewStyle`，左侧 28sp 加粗等宽 `<Chronometer>` 实时走字与习惯状态，右侧 40dp 圆形暂停／继续与结束按钮，浅深色自动适配，状态栏小图标同步对应习惯矢量图标，点击卡片直达专注页，并锁定 `lastChronometerBaseElapsedMs` 锚点避免回前台重置计时）；同时将 `PLAN.md` 后续方向分层整理为「近期优先」与「远期备忘」。`flutter analyze`（0 issues）、全量 1614 项 Flutter 测试、`git diff --check`、独立规范／需求双评审及最终 Kotlin 锚点修复均通过，无服务端改动。

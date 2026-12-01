@@ -192,7 +192,8 @@ class _PastMemoryHttpClient extends http.BaseClient {
         jsonEncode({
           'date': date,
           'title': '旧日记',
-          'raw': '# 旧日记\n\n### 🖼️ 影像记录\n![[memory.jpg]]',
+          'raw':
+              '# 旧日记\n\n## ✨ 每日小确幸\n- **18:30** 晚霞很美，回家路上买了一杯热奶茶。\n\n## 📸 影像记录\n![[memory.jpg]]',
           'sections': <String, List<String>>{},
         }),
         200,

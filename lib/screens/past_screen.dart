@@ -50,6 +50,8 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
   final Map<String, Set<String>> _recordedDatesByMonth = {};
 
   MemoryEntry? _todayMemory;
+  int _todayMemoryCacheGeneration = 0;
+  final Set<String> _seenWalkDates = {};
   List<GalleryMonth> _galleryMonths = [];
   String? _nextCursor;
   String? _galleryError;
@@ -61,6 +63,8 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
   bool _galleryLoading = true;
   bool _galleryLoadingMore = false;
   bool _todayLoading = true;
+  bool _shufflingWalk = false;
+  int _shuffleGeneration = 0;
   bool _calendarExpanded = false;
   bool _calendarLoading = false;
   bool _calendarLoadFailed = false;
@@ -100,8 +104,12 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
     _memoryService = PastMemoryService(widget.apiClient);
     _galleryService = GalleryService(widget.apiClient);
     _calendarRequestGeneration++;
+    _shuffleGeneration++;
     setState(() {
       _todayMemory = null;
+      _todayMemoryCacheGeneration = widget.apiClient.readingCache.dataGeneration;
+      _seenWalkDates.clear();
+      _shufflingWalk = false;
       _todayLoading = true;
       _recordedDatesByMonth.clear();
       _calendarLoading = false;
@@ -145,26 +153,95 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
 
   Future<void> _load() async {
     final todayRequestGeneration = ++_todayRequestGeneration;
+    final dataGeneration = widget.apiClient.readingCache.dataGeneration;
+    final shuffleGeneration = ++_shuffleGeneration;
+    final cacheChanged = _todayMemoryCacheGeneration != dataGeneration;
+    if (_shufflingWalk || cacheChanged) {
+      setState(() {
+        _shufflingWalk = false;
+        if (cacheChanged) {
+          _todayMemory = null;
+          _seenWalkDates.clear();
+          _todayMemoryCacheGeneration = dataGeneration;
+        }
+      });
+    }
     await Future.wait([
-      _loadTodayHistory(todayRequestGeneration),
+      _loadTodayHistory(todayRequestGeneration, dataGeneration),
       _loadGallery(reset: true),
     ]);
+    await _fillInitialRandomWalk(
+      todayRequestGeneration,
+      dataGeneration,
+      shuffleGeneration,
+    );
   }
 
-  Future<void> _loadTodayHistory(int requestGeneration) async {
+  Future<void> _loadTodayHistory(
+    int requestGeneration,
+    int dataGeneration,
+  ) async {
     try {
-      final memory = await _memoryService.getTodayHistory();
-      if (!mounted || requestGeneration != _todayRequestGeneration) return;
+      final memory = await _memoryService.getTodayHistory(
+        requireRandomWalkEligible: true,
+      );
+      if (!mounted ||
+          requestGeneration != _todayRequestGeneration ||
+          dataGeneration != widget.apiClient.readingCache.dataGeneration) {
+        return;
+      }
+      final eligible =
+          memory != null && memory.isEligibleForRandomWalk ? memory : null;
       setState(() {
-        _todayMemory = memory != null && memory.imageNames.isNotEmpty
-            ? memory
-            : null;
+        if (eligible != null) {
+          _todayMemory = eligible;
+          _todayMemoryCacheGeneration = dataGeneration;
+          _seenWalkDates.add(ApiClient.formatDate(eligible.date));
+        }
         _todayLoading = false;
       });
     } catch (_) {
       if (!mounted || requestGeneration != _todayRequestGeneration) return;
       setState(() => _todayLoading = false);
     }
+  }
+
+  Future<void> _fillInitialRandomWalk(
+    int requestGeneration,
+    int dataGeneration,
+    int shuffleGeneration,
+  ) async {
+    if (!mounted ||
+        requestGeneration != _todayRequestGeneration ||
+        shuffleGeneration != _shuffleGeneration ||
+        dataGeneration != widget.apiClient.readingCache.dataGeneration ||
+        _todayMemory != null ||
+        _shufflingWalk) {
+      return;
+    }
+    final days = _allPhotoDays();
+    if (days.isEmpty) return;
+    final picked = await _memoryService.pickRandomWalkEntry(galleryDays: days);
+    if (!mounted ||
+        requestGeneration != _todayRequestGeneration ||
+        shuffleGeneration != _shuffleGeneration ||
+        dataGeneration != widget.apiClient.readingCache.dataGeneration ||
+        _todayMemory != null ||
+        picked == null) {
+      return;
+    }
+    setState(() {
+      _todayMemory = picked;
+      _todayMemoryCacheGeneration = dataGeneration;
+      _seenWalkDates.add(ApiClient.formatDate(picked.date));
+    });
+  }
+
+  List<GalleryDay> _allPhotoDays() {
+    return _galleryMonths
+        .expand((month) => month.days)
+        .where((day) => day.images.isNotEmpty)
+        .toList(growable: false);
   }
 
   Future<void> _loadGallery({String? cursor, bool reset = false}) async {
@@ -631,13 +708,74 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openRandomDay() async {
-    final days = _galleryMonths
-        .expand((month) => month.days)
-        .where((day) => day.images.isNotEmpty)
-        .toList();
+  Future<void> _shuffleRandomWalk() async {
+    if (_shufflingWalk) return;
+    final days = _allPhotoDays();
     if (days.isEmpty) return;
-    await _openGalleryDay(days[Random().nextInt(days.length)]);
+
+    final currentKey = _todayMemory == null
+        ? null
+        : ApiClient.formatDate(_todayMemory!.date);
+    final shuffleGeneration = ++_shuffleGeneration;
+    final dataGeneration = widget.apiClient.readingCache.dataGeneration;
+    setState(() => _shufflingWalk = true);
+    try {
+      final next = await _memoryService.pickRandomWalkEntry(
+        galleryDays: days,
+        excludeDateKeys: _seenWalkDates,
+        currentDateKey: currentKey,
+      );
+      if (!mounted ||
+          shuffleGeneration != _shuffleGeneration ||
+          dataGeneration != widget.apiClient.readingCache.dataGeneration) {
+        return;
+      }
+      if (next == null) {
+        setState(() => _shufflingWalk = false);
+        ScaffoldMessenger.maybeOf(context)
+          ?..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(content: Text('暂无其他可漫步的图文回忆')),
+          );
+        return;
+      }
+
+      final nextKey = ApiClient.formatDate(next.date);
+      setState(() {
+        if (_seenWalkDates.contains(nextKey)) {
+          _seenWalkDates.clear();
+        }
+        _seenWalkDates.add(nextKey);
+        _todayMemory = next;
+        _todayMemoryCacheGeneration = dataGeneration;
+        _shufflingWalk = false;
+      });
+      await _scrollWalkCardIntoView();
+    } finally {
+      if (mounted &&
+          shuffleGeneration == _shuffleGeneration &&
+          _shufflingWalk) {
+        setState(() => _shufflingWalk = false);
+      }
+    }
+  }
+
+  Future<void> _scrollWalkCardIntoView() async {
+    if (!_scrollController.hasClients || _scrollController.offset <= 0) {
+      return;
+    }
+    final duration = !TickerMode.valuesOf(context).enabled
+        ? Duration.zero
+        : FloraMotion.standardFor(MediaQuery.of(context));
+    if (duration == Duration.zero) {
+      _scrollController.jumpTo(0);
+    } else {
+      await _scrollController.animateTo(
+        0,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -709,8 +847,12 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
           _buildHeaderButton(
             IconButton(
               key: const Key('gallery_random_button'),
-              tooltip: canRandom ? '随机回顾' : '暂无照片可回顾',
-              onPressed: canRandom ? _openRandomDay : null,
+              tooltip: _shufflingWalk
+                  ? '正在换一条'
+                  : (canRandom ? '换一条' : '暂无照片可回顾'),
+              onPressed: canRandom && !_shufflingWalk
+                  ? _shuffleRandomWalk
+                  : null,
               icon: const FloraIcon(FloraIcons.shuffle),
             ),
           ),
@@ -768,14 +910,20 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-              child: _MemoryCapsule(
-                entry: _todayMemory!,
-                galleryService: _galleryService,
-                onTap: () => _openGalleryDay(
-                  GalleryDay(
-                    date: ApiClient.formatDate(_todayMemory!.date),
-                    images: _todayMemory!.imageNames,
-                    hasContent: _todayMemory!.hasAnyContent,
+              child: AnimatedSwitcher(
+                duration: !TickerMode.valuesOf(context).enabled
+                    ? Duration.zero
+                    : FloraMotion.standardFor(MediaQuery.of(context)),
+                child: _MemoryCapsule(
+                  key: ValueKey(ApiClient.formatDate(_todayMemory!.date)),
+                  entry: _todayMemory!,
+                  galleryService: _galleryService,
+                  onTap: () => _openGalleryDay(
+                    GalleryDay(
+                      date: ApiClient.formatDate(_todayMemory!.date),
+                      images: _todayMemory!.imageNames,
+                      hasContent: _todayMemory!.hasAnyContent,
+                    ),
                   ),
                 ),
               ),
@@ -994,6 +1142,7 @@ class _MemoryCapsule extends StatefulWidget {
   final VoidCallback onTap;
 
   const _MemoryCapsule({
+    super.key,
     required this.entry,
     required this.galleryService,
     required this.onTap,
@@ -1005,6 +1154,9 @@ class _MemoryCapsule extends StatefulWidget {
 
 class _MemoryCapsuleState extends State<_MemoryCapsule> {
   late Future<Uint8List> _imageFuture;
+  int _requestSerial = 0;
+  ApiException? _revalidationError;
+  int? _cacheRevision;
 
   @override
   void initState() {
@@ -1018,12 +1170,17 @@ class _MemoryCapsuleState extends State<_MemoryCapsule> {
     if (!identical(oldWidget.galleryService, widget.galleryService) ||
         oldWidget.entry.date != widget.entry.date ||
         oldWidget.entry.imageNames.join('\u0000') !=
-            widget.entry.imageNames.join('\u0000')) {
+            widget.entry.imageNames.join('\u0000') ||
+        _cacheRevision != widget.galleryService.imageCache.revision) {
       _imageFuture = _loadImage();
     }
   }
 
   Future<Uint8List> _loadImage() {
+    final serial = ++_requestSerial;
+    _cacheRevision = widget.galleryService.imageCache.revision;
+    _revalidationError = null;
+    if (widget.entry.imageNames.isEmpty) return Future.error('图片不存在');
     return widget.galleryService.loadImage(
       day: GalleryDay(
         date: ApiClient.formatDate(widget.entry.date),
@@ -1031,82 +1188,200 @@ class _MemoryCapsuleState extends State<_MemoryCapsule> {
         hasContent: widget.entry.hasAnyContent,
       ),
       imageName: widget.entry.imageNames.first,
-      maxWidth: 240,
+      maxWidth: 480,
+      onRevalidated: (result) {
+        if (!mounted || serial != _requestSerial) return;
+        if (result.bytes != null) {
+          setState(() => _imageFuture = Future.value(result.bytes));
+        } else if (result.error?.statusCode == 404 ||
+            result.error?.isAuthenticationFailure == true) {
+          setState(() => _revalidationError = result.error);
+        }
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final highContrast = MediaQuery.highContrastOf(context);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(FloraRadius.md),
+        borderRadius: BorderRadius.circular(FloraRadius.lg),
       ),
-      child: FloraInkWell(
-        onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final minHeight = (constraints.maxWidth * 0.68).clamp(210.0, 280.0);
+          return Stack(
             children: [
-              SizedBox(
-                width: 76,
-                height: 76,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(FloraRadius.sm),
-                  child: FutureBuilder<Uint8List>(
-                    future: _imageFuture,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        );
-                      }
-                      if (snapshot.hasError || snapshot.data == null) {
-                        return ColoredBox(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          child: const FloraIcon(FloraIcons.imagePlaceholder),
-                        );
-                      }
-                      return Image.memory(
-                        snapshot.data!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 240,
-                      );
-                    },
+              Positioned.fill(child: _buildPhotoLayer(theme)),
+              Positioned.fill(child: _buildGradientScrim(highContrast)),
+              _buildOverlayContent(theme, highContrast, minHeight),
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: FloraInkWell(
+                    onTap: widget.onTap,
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildPhotoLayer(ThemeData theme) {
+    return FutureBuilder<Uint8List>(
+      future: _imageFuture,
+      builder: (context, snapshot) {
+        if (_revalidationError != null) {
+          return _buildImageFallback(theme, error: _revalidationError);
+        }
+        if (snapshot.connectionState != ConnectionState.done) {
+          return ColoredBox(
+            color: theme.colorScheme.surfaceContainerHighest,
+            child: const Center(
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
+        if (snapshot.hasError || snapshot.data == null) {
+          return _buildImageFallback(theme, error: snapshot.error);
+        }
+        return Image.memory(
+          snapshot.data!,
+          fit: BoxFit.cover,
+          cacheWidth: 480,
+          errorBuilder: (_, error, _) =>
+              _buildImageFallback(theme, error: error),
+        );
+      },
+    );
+  }
+
+  Widget _buildGradientScrim(bool highContrast) {
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const [0.0, 0.35, 0.7, 1.0],
+            colors: [
+              Colors.black.withValues(alpha: highContrast ? 0.28 : 0.18),
+              Colors.transparent,
+              Colors.black.withValues(alpha: highContrast ? 0.78 : 0.56),
+              Colors.black.withValues(alpha: highContrast ? 0.92 : 0.84),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageFallback(ThemeData theme, {Object? error}) {
+    final unavailable = error is ApiException && error.statusCode == 404;
+    return ColoredBox(
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: FloraIcon(
+          unavailable ? FloraIcons.imageOff : FloraIcons.imagePlaceholder,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverlayContent(
+    ThemeData theme,
+    bool highContrast,
+    double minHeight,
+  ) {
+    final snippet = widget.entry.walkSnippet;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _buildBadge(theme, '随机漫步', highContrast),
+                if (widget.entry.imageCount > 1)
+                  _buildBadge(theme, '${widget.entry.imageCount} 张', highContrast),
+              ],
+            ),
+            const SizedBox(height: 48),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text('随机漫步', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${widget.entry.date.year}年${widget.entry.date.month}月${widget.entry.date.day}日',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (widget.entry.joyText != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        widget.entry.joyText!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium,
+                    Expanded(
+                      child: Text(
+                        '${widget.entry.date.year}年${widget.entry.date.month}月${widget.entry.date.day}日 · ${widget.entry.weekday}',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                        ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 8),
+                    FloraIcon(
+                      FloraIcons.chevronRight,
+                      size: 18,
+                      color: Colors.white.withValues(alpha: 0.9),
+                    ),
                   ],
                 ),
-              ),
-              FloraIcon(
-                FloraIcons.chevronRight,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
+                if (snippet != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    snippet,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: highContrast
+                          ? Colors.white
+                          : Colors.white.withValues(alpha: 0.92),
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBadge(ThemeData theme, String label, bool highContrast) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: highContrast
+            ? Colors.black
+            : Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(FloraRadius.pill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

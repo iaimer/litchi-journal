@@ -115,8 +115,9 @@ void registerHistoryTests() {
       await tester.pumpAndSettle();
 
       expect(find.text('随机漫步'), findsOneWidget);
+      expect(find.textContaining('晚霞很美'), findsOneWidget);
       expect(find.text('那年今日'), findsNothing);
-      expect(find.byTooltip('随机回顾'), findsOneWidget);
+      expect(find.byTooltip('换一条'), findsOneWidget);
     });
 
     testWidgets('PastScreen renders one gallery tile per photo day', (

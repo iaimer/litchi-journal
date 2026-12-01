@@ -1205,6 +1205,10 @@ void main() {
       find.byKey(ValueKey('history_calendar_marker_$dateKey')),
       findsOneWidget,
     );
+    await tester.ensureVisible(
+      find.byKey(ValueKey('history_calendar_day_$dateKey')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('history_calendar_day_$dateKey')));
     await tester.pumpAndSettle();
     expect(find.textContaining('纯文字离线记录'), findsOneWidget);

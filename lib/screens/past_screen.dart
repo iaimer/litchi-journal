@@ -23,6 +23,7 @@ import '../widgets/flora_skeleton.dart';
 import '../widgets/gallery_image_tile.dart';
 import '../widgets/history_calendar.dart';
 import 'gallery_image_viewer_screen.dart';
+import 'monthly_report_screen.dart';
 import 'read_only_diary_screen.dart';
 import '../widgets/reading_cache_status.dart';
 
@@ -838,12 +839,33 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _openMonthlyReport() async {
+    final ym =
+        '${_displayedMonth.year}-${_displayedMonth.month.toString().padLeft(2, '0')}';
+    await Navigator.of(context).push(
+      FloraPageRoute(
+        builder: (_) => MonthlyReportScreen(
+          apiClient: widget.apiClient,
+          initialYearMonth: ym,
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeader(ThemeData theme) {
     final canRandom = _galleryMonths.any((month) => month.days.isNotEmpty);
     return FloraPrimaryHeader(
       child: Row(
         children: [
           Expanded(child: Text('过往', style: theme.textTheme.headlineLarge)),
+          _buildHeaderButton(
+            IconButton(
+              key: const Key('past_monthly_report_button'),
+              tooltip: '月度洞察',
+              onPressed: _openMonthlyReport,
+              icon: const FloraIcon(FloraIcons.candidateBooks, size: 20),
+            ),
+          ),
           _buildHeaderButton(
             IconButton(
               key: const Key('gallery_random_button'),
@@ -873,12 +895,9 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildHeaderButton(IconButton button) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: SizedBox.square(
-        dimension: 48,
-        child: FloraOriginIconButton(button: button),
-      ),
+    return SizedBox.square(
+      dimension: 48,
+      child: FloraOriginIconButton(button: button),
     );
   }
 

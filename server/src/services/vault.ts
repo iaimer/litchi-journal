@@ -19,6 +19,7 @@ import { randomUUID } from 'crypto';
 import { isAbsolute, join, relative, resolve, dirname } from 'path';
 import config from '../config/index.js';
 import { getShanghaiDateParts, getShanghaiDateString } from '../utils/date.js';
+import { writeAtomicFile } from './atomic-file.js';
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
                     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -70,9 +71,8 @@ function assertDiaryParent(path: string): void {
   }
 }
 
-export function readDiary(date: Date): string {
+function readSafeVaultMarkdown(path: string): string | null {
   try {
-    const path = getDiaryPath(date);
     // 先区分真正缺档与已有但失效的链接，避免错误触发自动创建。
     assertDiaryParent(path);
     const entry = lstatSync(path);
@@ -90,12 +90,54 @@ export function readDiary(date: Date): string {
       return readFileSync(descriptor, 'utf-8');
     } finally { closeSync(descriptor); }
   } catch (error) {
-    // 只将明确缺失转换为 404，权限及其他读取错误不能触发客户端创建。
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new DiaryNotFoundError();
+      return null;
     }
     throw error;
   }
+}
+
+export function readDiary(date: Date): string {
+  const content = readSafeVaultMarkdown(getDiaryPath(date));
+  // 只将明确缺失转换为 404，权限及其他读取错误不能触发客户端创建。
+  if (content === null) {
+    throw new DiaryNotFoundError();
+  }
+  return content;
+}
+
+export function getMonthlyReportPath(year: number, month: number): string {
+  const mm = month.toString().padStart(2, '0');
+  return join(
+    config.vaultPath,
+    '01.日记',
+    year.toString(),
+    `${mm}.${monthNames[month - 1]}`,
+    `${year}-${mm}-月报.md`
+  );
+}
+
+export function readMonthlyReport(year: number, month: number): string | null {
+  return readSafeVaultMarkdown(getMonthlyReportPath(year, month));
+}
+
+export function writeMonthlyReport(year: number, month: number, content: string): void {
+  const path = getMonthlyReportPath(year, month);
+  assertDiaryParent(path);
+  writeAtomicFile(path, content);
+}
+
+export function listMonthlyReports(year?: number): string[] {
+  const months = listDiaryMonths().filter(m => year === undefined || m.year === year);
+  const found: string[] = [];
+  for (const m of months) {
+    const mm = m.month.toString().padStart(2, '0');
+    const path = getMonthlyReportPath(m.year, m.month);
+    if (existsSync(path)) {
+      found.push(`${m.year}-${mm}`);
+    }
+  }
+  return found.sort((a, b) => b.localeCompare(a));
 }
 
 export function writeDiary(date: Date, content: string): void {

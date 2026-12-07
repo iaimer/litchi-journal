@@ -1,7 +1,7 @@
-import { isWaterLine, isStepsLine, isReadingLine, isLanguageLine, isSupplementLine, isBuiltInHabitLine, isCheckedLine } from '../services/habit-identity.js';
 import { Router } from 'express';
 import { readDiary, DiaryNotFoundError, listDiaryMonths, listMonthDiaries } from '../services/vault.js';
 import { parseDiary } from '../services/markdown.js';
+import { emptyHabitData, parseHabitLines } from '../services/habit-parser.js';
 import { getShanghaiDateString, parseShanghaiDate } from '../utils/date.js';
 
 const router = Router();
@@ -80,6 +80,7 @@ router.get('/habit', async (req, res) => {
         if (!(error instanceof DiaryNotFoundError)) throw error;
         stats.push({
           date: getShanghaiDateString(date),
+          hasDiary: false,
           ...emptyHabitData(),
         });
       }
@@ -96,77 +97,6 @@ const MAX_RANGE_DAYS = 366;
 
 function queryString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
-}
-
-function emptyHabitData() {
-  return {
-    hasDiary: false,
-    water: 0,
-    steps: 0,
-    reading: false,
-    language: false,
-    supplements: false,
-    readingMinutes: null,
-    languageMinutes: null,
-    customCheckboxes: {} as Record<string, boolean>,
-    customDurations: {} as Record<string, number>
-  };
-}
-
-function parseHabitLines(lines: string[]): any {
-  const data = {
-    water: 0,
-    steps: 0,
-    reading: false,
-    language: false,
-    supplements: false,
-    readingMinutes: null as number | null,
-    languageMinutes: null as number | null,
-    customCheckboxes: {} as Record<string, boolean>,
-    customDurations: {} as Record<string, number>
-  };
-
-  for (const line of lines) {
-    if (isWaterLine(line)) {
-      const match = line.match(/饮水\s+(\d+)\s*mL/);
-      if (match) data.water = parseInt(match[1], 10);
-    }
-
-    if (isStepsLine(line)) {
-      const match = line.match(/(\d+)\s*步/);
-      if (match) data.steps = parseInt(match[1], 10);
-    }
-
-    if (isReadingLine(line)) {
-      data.reading = isCheckedLine(line);
-      const match = line.match(/(\d+)\s*(?:分钟|min)\s*$/i);
-      if (match) data.readingMinutes = parseInt(match[1], 10);
-    }
-
-    if (isLanguageLine(line)) {
-      data.language = isCheckedLine(line);
-      const match = line.match(/(\d+)\s*(?:分钟|min)\s*$/i);
-      if (match) data.languageMinutes = parseInt(match[1], 10);
-    }
-
-    if (isSupplementLine(line)) {
-      data.supplements = isCheckedLine(line);
-    }
-
-    const durationMatch = line.match(/^(?:\s*)-\s*(?:\[[ xX]\]\s*)?(.+?)\s+(\d+)\s*(?:分钟|min)\s*$/i);
-    if (durationMatch && !isBuiltInHabitLine(line)) {
-      data.customDurations[durationMatch[1].trim()] = parseInt(durationMatch[2], 10);
-      continue;
-    }
-
-    const checkboxMatch = line.match(/^\s*-\s*\[([ xX])\]\s*(.+?)\s*$/);
-    if (checkboxMatch && !isBuiltInHabitLine(line)) {
-      data.customCheckboxes[checkboxMatch[2].trim()] =
-        checkboxMatch[1].toLowerCase() === 'x';
-    }
-  }
-
-  return data;
 }
 
 

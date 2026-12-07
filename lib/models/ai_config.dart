@@ -6,6 +6,7 @@ class AIConfig {
   final String model;
   final String? polishPrompt;
   final String? coachPrompt;
+  final String? monthlyInsightPrompt;
 
   const AIConfig({
     this.enabled = false,
@@ -15,6 +16,7 @@ class AIConfig {
     this.model = '',
     this.polishPrompt,
     this.coachPrompt,
+    this.monthlyInsightPrompt,
   });
 
   bool get isUsable =>
@@ -36,6 +38,7 @@ class AIConfig {
       model: json['model'] as String? ?? '',
       polishPrompt: json['polishPrompt'] as String?,
       coachPrompt: json['coachPrompt'] as String?,
+      monthlyInsightPrompt: json['monthlyInsightPrompt'] as String?,
     );
   }
 
@@ -47,11 +50,13 @@ class AIConfig {
         'model': model,
         if (polishPrompt != null) 'polishPrompt': polishPrompt,
         if (coachPrompt != null) 'coachPrompt': coachPrompt,
+        if (monthlyInsightPrompt != null)
+          'monthlyInsightPrompt': monthlyInsightPrompt,
       };
 
   @override
   String toString() =>
-      'AIConfig(enabled: $enabled, name: $name, baseUrl: $baseUrl, model: $model, polishPrompt: ${polishPrompt != null ? 'set' : 'null'})';
+      'AIConfig(enabled: $enabled, name: $name, baseUrl: $baseUrl, model: $model, polishPrompt: ${polishPrompt != null ? 'set' : 'null'}, monthlyInsightPrompt: ${monthlyInsightPrompt != null ? 'set' : 'null'})';
 }
 
 class AIPreset {

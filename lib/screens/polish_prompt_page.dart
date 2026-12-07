@@ -17,6 +17,7 @@ class PolishPromptPage extends StatefulWidget {
 class _PolishPromptPageState extends State<PolishPromptPage> {
   final _promptController = TextEditingController();
   final _coachPromptController = TextEditingController();
+  final _monthlyPromptController = TextEditingController();
   bool _saving = false;
 
   @override
@@ -30,23 +31,24 @@ class _PolishPromptPageState extends State<PolishPromptPage> {
     final config = await repo.loadAIConfig();
     if (!mounted) return;
     setState(() {
-      _promptController.text = _effectivePrompt(config.polishPrompt);
-      _coachPromptController.text = _effectiveCoachPrompt(config.coachPrompt);
+      _promptController.text = _effectivePrompt(
+        config.polishPrompt,
+        PolisherService.defaultPolishPrompt,
+      );
+      _coachPromptController.text = _effectivePrompt(
+        config.coachPrompt,
+        PolisherService.defaultCoachPrompt,
+      );
+      _monthlyPromptController.text = _effectivePrompt(
+        config.monthlyInsightPrompt,
+        PolisherService.defaultMonthlyInsightPrompt,
+      );
     });
   }
 
-  String _effectivePrompt(String? saved) {
+  String _effectivePrompt(String? saved, String fallback) {
     final trimmed = saved?.trim();
-    return (trimmed != null && trimmed.isNotEmpty)
-        ? trimmed
-        : PolisherService.defaultPolishPrompt;
-  }
-
-  String _effectiveCoachPrompt(String? saved) {
-    final trimmed = saved?.trim();
-    return (trimmed != null && trimmed.isNotEmpty)
-        ? trimmed
-        : PolisherService.defaultCoachPrompt;
+    return (trimmed != null && trimmed.isNotEmpty) ? trimmed : fallback;
   }
 
   Future<void> _save() async {
@@ -62,6 +64,7 @@ class _PolishPromptPageState extends State<PolishPromptPage> {
         model: config.model,
         polishPrompt: _promptController.text,
         coachPrompt: _coachPromptController.text,
+        monthlyInsightPrompt: _monthlyPromptController.text,
       );
       await repo.saveAIConfig(updated);
       if (!mounted) return;
@@ -89,10 +92,17 @@ class _PolishPromptPageState extends State<PolishPromptPage> {
     });
   }
 
+  void _resetMonthlyPrompt() {
+    setState(() {
+      _monthlyPromptController.text = PolisherService.defaultMonthlyInsightPrompt;
+    });
+  }
+
   @override
   void dispose() {
     _promptController.dispose();
     _coachPromptController.dispose();
+    _monthlyPromptController.dispose();
     super.dispose();
   }
 
@@ -105,82 +115,30 @@ class _PolishPromptPageState extends State<PolishPromptPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('润色提示词', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          TextField(
+          _PromptEditorSection(
+            title: '润色提示词',
             controller: _promptController,
             maxLines: 5,
             minLines: 3,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 32),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                textStyle: const TextStyle(fontSize: 12),
-                tapTargetSize: MaterialTapTargetSize.padded,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: _resetPolishPrompt,
-              child: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('恢复默认', maxLines: 1),
-              ),
-            ),
+            onReset: _resetPolishPrompt,
           ),
           const SizedBox(height: 24),
-          Text('今日回顾提示词', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          TextField(
+          _PromptEditorSection(
+            title: '今日回顾提示词',
             controller: _coachPromptController,
             maxLines: 8,
             minLines: 4,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            onReset: _resetCoachPrompt,
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 32),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                textStyle: const TextStyle(fontSize: 12),
-                tapTargetSize: MaterialTapTargetSize.padded,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: _resetCoachPrompt,
-              child: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('恢复默认', maxLines: 1),
-              ),
-            ),
+          const SizedBox(height: 24),
+          _PromptEditorSection(
+            title: '月度洞察提示词',
+            controller: _monthlyPromptController,
+            fieldKey: const ValueKey('monthly_insight_prompt_field'),
+            resetButtonKey: const ValueKey('reset_monthly_prompt_button'),
+            maxLines: 8,
+            minLines: 4,
+            onReset: _resetMonthlyPrompt,
           ),
           const SizedBox(height: 24),
           ElevatedButton(
@@ -204,6 +162,76 @@ class _PolishPromptPageState extends State<PolishPromptPage> {
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+}
+
+class _PromptEditorSection extends StatelessWidget {
+  final String title;
+  final TextEditingController controller;
+  final Key? fieldKey;
+  final Key? resetButtonKey;
+  final int maxLines;
+  final int minLines;
+  final VoidCallback onReset;
+
+  const _PromptEditorSection({
+    required this.title,
+    required this.controller,
+    this.fieldKey,
+    this.resetButtonKey,
+    required this.maxLines,
+    required this.minLines,
+    required this.onReset,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        TextField(
+          key: fieldKey,
+          controller: controller,
+          maxLines: maxLines,
+          minLines: minLines,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+          ),
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton(
+            key: resetButtonKey,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 32),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 4,
+              ),
+              textStyle: const TextStyle(fontSize: 12),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: onReset,
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('恢复默认', maxLines: 1),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

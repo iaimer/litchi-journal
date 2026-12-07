@@ -5,14 +5,17 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../models/ai_config.dart';
+import '../models/monthly_report.dart';
 import '../models/polish_result.dart';
 import '../models/tag_config.dart';
 import '../models/tag_settings.dart';
 import '../widgets/entry_type.dart';
+import 'monthly_report_parser.dart';
 import 'polish_result_parser.dart';
 
 class PolisherService {
   static const requestTimeout = Duration(seconds: 30);
+  static const monthlyRequestTimeout = Duration(seconds: 90);
 
   static const defaultPolishPrompt = '''
 你是一个日记润色助手。请将用户输入的内容进行润色。
@@ -50,6 +53,39 @@ class PolisherService {
 - 如果焦虑时刻没有真实回答，不要提焦虑记录、焦虑处理或补填焦虑
 - 必须输出 🎯 行动建议，内容用于保存为「明日寄语」，不能省略
 - 回顾口吻，客观直接，不说教''';
+
+  static const defaultMonthlyInsightPrompt = '''
+你是一位温柔、克制的个人月度观察者。请基于用户本月的日记内容（以及可能附带的最近几个月已存月报），用第二人称“你”写一份约 500–600 字的月度洞察。
+
+【气质与边界】
+1. 温柔地克制：平视、真诚、不居高临下；不要审视挑刺、不要设“矛盾指出”、不要点名批评断更或时长少、不要打鸡血或喊空洞口号。
+2. 概括但不隐藏具体事件：自然融入本月真实发生的具体事件与细节，但不要使用生硬的具体日期括号（例如不要写“11/1”“11/30”），避免流水账。
+3. 跨月对照：若输入提供了前几个月的月报，柔和地看见脉络延续与细微松动，绝不把上月建议当成未完成的追责或退步打分；若无前序月报，则对比本月前半段与后半段的变化。
+4. 严禁编造原文未出现的事件、情绪或照片。
+
+【输出结构（严格按以下标记输出）】
+[主题]
+6–10 字的本月核心短题（如：慢慢拿回节奏）
+
+[引语]
+1 句 15–25 字、最能代表本月心境的温润短句
+
+[留存瞬间]
+从输入提供的“当月带图候选”中，按记忆分量从高到低挑选最多 3 个最值得留存的瞬间（第 1 个将默认作为主封面）。每行严格按格式输出：
+照片文件名 | MM · DD | 4–8字短标题 | 20–40字温润一句记忆
+（若当月无带图候选，此段留空；严禁自造文件名）
+
+[悄悄发生的变化]
+一段约 140–160 字，聚焦本月心境、行动或节奏的真实转向。
+
+[反复出现的模式]
+一段约 140–160 字，平视地看见反复出现的行为习惯与情绪反应，同时看见它的正面价值。
+
+[正在起作用的支点]
+一段约 90–110 字，点出已经在稳稳托住你的习惯、边界或关系。
+
+[下个月，可以轻轻试一试]
+2–3 条极轻、低门槛的小建议，每条用“- **短标题**：说明”格式，无压迫感。''';
 
   static const _coachGuardrails = '''
 【生成边界】
@@ -192,6 +228,34 @@ class PolisherService {
     return '暂时无法生成回顾，请稍后重试';
   }
 
+  static String readableMonthlyError(Object error) {
+    if (error is AIRequestException &&
+        (error.statusCode == 401 ||
+            error.statusCode == 403 ||
+            error.statusCode == 404)) {
+      return '月度洞察尚未配置或密钥无效，请前往设置检查';
+    }
+    if (error is AIProviderException || error is AIRequestException) {
+      return '暂时无法生成月度洞察，请稍后重试';
+    }
+    final message = error.toString().replaceFirst('Exception: ', '');
+    if (message.contains('尚未配置') ||
+        message.contains('未启用') ||
+        message.contains('配置')) {
+      return '月度洞察尚未配置，请前往设置';
+    }
+    if (message.contains('没有日记内容')) {
+      return '本月尚无日记内容，写几篇再生成吧';
+    }
+    if (message.contains('超时')) {
+      return '生成月度洞察超时，请稍后重试';
+    }
+    if (_isNetworkMessage(message)) {
+      return '无法连接 AI 服务，请检查网络后重试';
+    }
+    return '暂时无法生成月度洞察，请稍后重试';
+  }
+
   static bool _isNetworkMessage(String message) {
     return message.contains('无法连接') ||
         message.contains('网络请求失败') ||
@@ -254,6 +318,7 @@ class PolisherService {
     required String userContent,
     int maxTokens = 512,
     String userPrefix = '原文：',
+    Duration? timeout,
   }) async {
     final chatUrl = PolisherService.chatUrl(config.baseUrl);
     final requestBody = <String, dynamic>{
@@ -281,6 +346,7 @@ class PolisherService {
           },
           body: jsonEncode(requestBody),
         ),
+        timeout: timeout ?? requestTimeout,
       );
     } catch (error) {
       if (_usesOpenCodeGoEndpoint(config.baseUrl) &&
@@ -312,10 +378,11 @@ class PolisherService {
   }
 
   Future<http.Response> _callWithTimeout(
-    Future<http.Response> Function() request,
-  ) async {
+    Future<http.Response> Function() request, {
+    Duration timeout = requestTimeout,
+  }) async {
     try {
-      return await request().timeout(requestTimeout);
+      return await request().timeout(timeout);
     } on TimeoutException {
       throw Exception('AI 请求超时，请稍后重试');
     } on SocketException {
@@ -323,6 +390,78 @@ class PolisherService {
     } on http.ClientException {
       throw Exception('AI 网络请求失败，请检查服务地址');
     }
+  }
+
+  /// 基于整月日记、习惯时长、带图候选与前序月报生成结构化月度洞察。
+  Future<MonthlyReportData> generateMonthlyInsight({
+    required AIConfig config,
+    required MonthlyReportSource source,
+  }) async {
+    if (!config.isUsable) {
+      throw Exception('月度洞察尚未配置，请前往设置');
+    }
+    if (source.entriesText.trim().isEmpty && source.photoCandidates.isEmpty) {
+      throw Exception('本月没有日记内容');
+    }
+
+    final trimmed = config.monthlyInsightPrompt?.trim();
+    final systemPrompt = (trimmed != null && trimmed.isNotEmpty)
+        ? trimmed
+        : defaultMonthlyInsightPrompt;
+
+    final userBuffer = StringBuffer();
+    userBuffer.writeln('目标月份：${source.yearMonth}（有效日记 ${source.diaryCount} 篇）');
+    userBuffer.writeln();
+
+    if (source.habitSummary.isNotEmpty) {
+      userBuffer.writeln('【本月习惯累计时长】');
+      for (final h in source.habitSummary) {
+        final delta = h.deltaMinutes == null
+            ? ''
+            : h.deltaMinutes! >= 0
+                ? '（较上月 +${h.deltaMinutes} 分钟）'
+                : '（较上月 ${h.deltaMinutes} 分钟）';
+        userBuffer.writeln('- ${h.name}：${h.totalMinutes} 分钟$delta');
+      }
+      userBuffer.writeln();
+    }
+
+    if (source.previousReports.isNotEmpty) {
+      userBuffer.writeln('【前几个月已存月报（仅供温和对照变化，不可用作未完成追责）】');
+      for (final prev in source.previousReports) {
+        userBuffer.writeln('--- ${prev.yearMonth} ---');
+        userBuffer.writeln(prev.content);
+        userBuffer.writeln();
+      }
+    }
+
+    if (source.photoCandidates.isNotEmpty) {
+      userBuffer.writeln('【当月带图候选（只可从以下文件名中挑选最多 3 个，严禁自造文件名）】');
+      for (final c in source.photoCandidates) {
+        userBuffer.writeln('${c.filename} | ${c.date} | ${c.snippet}');
+      }
+      userBuffer.writeln();
+    } else {
+      userBuffer.writeln('【当月带图候选】无');
+      userBuffer.writeln();
+    }
+
+    userBuffer.writeln('【本月日记内容】');
+    userBuffer.writeln(source.entriesText.trim());
+
+    final raw = await _callAI(
+      config: config,
+      systemPrompt: systemPrompt,
+      userContent: userBuffer.toString(),
+      maxTokens: 1600,
+      userPrefix: '',
+      timeout: monthlyRequestTimeout,
+    );
+
+    return const MonthlyReportParser().parseAIResponse(
+      rawResponse: raw,
+      source: source,
+    );
   }
 
   Future<String> generateCoach({

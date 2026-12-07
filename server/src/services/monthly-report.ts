@@ -526,6 +526,7 @@ export function parseMonthlyReportMarkdown(
   let mode: 'none' | 'moments' | 'insight' = 'none';
   let currentMoment: MonthlyMoment | null = null;
   let currentSection: MonthlyInsightSection | null = null;
+  let sawBlankInSection = false;
 
   const flushMoment = () => {
     if (currentMoment && currentMoment.filename) {
@@ -546,6 +547,7 @@ export function parseMonthlyReportMarkdown(
       });
     }
     currentSection = null;
+    sawBlankInSection = false;
   };
 
   for (let i = bodyStart; i < lines.length; i++) {
@@ -616,13 +618,25 @@ export function parseMonthlyReportMarkdown(
         };
         continue;
       }
-      if (!currentSection || !trimmed) continue;
+      if (!currentSection) continue;
+      if (!trimmed) {
+        if (currentSection.content) {
+          sawBlankInSection = true;
+        }
+        continue;
+      }
+      const numberedMatch = trimmed.match(/^\d+\.\s+(.+)$/);
       if (trimmed.startsWith('- ')) {
         currentSection.bullets.push(trimmed.slice(2).trim());
+        sawBlankInSection = false;
+      } else if (numberedMatch) {
+        currentSection.bullets.push(numberedMatch[1].trim());
+        sawBlankInSection = false;
       } else {
         currentSection.content = currentSection.content
-          ? `${currentSection.content}\n${trimmed}`
+          ? `${currentSection.content}${sawBlankInSection ? '\n\n' : '\n'}${trimmed}`
           : trimmed;
+        sawBlankInSection = false;
       }
     }
   }

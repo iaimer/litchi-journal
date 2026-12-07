@@ -149,8 +149,11 @@ class MonthlyReportParser {
         if (safeContent.isNotEmpty) {
           buf.writeln(safeContent);
         }
-        for (final bullet in section.bullets) {
-          buf.writeln('- ${_stripHeadingPrefixes(bullet)}');
+        if (safeContent.isNotEmpty && section.bullets.isNotEmpty) {
+          buf.writeln();
+        }
+        for (var i = 0; i < section.bullets.length; i++) {
+          buf.writeln('${i + 1}. ${_stripHeadingPrefixes(section.bullets[i])}');
         }
         buf.writeln();
       }
@@ -288,23 +291,36 @@ class MonthlyReportParser {
   }
 
   MonthlyInsightSection _parseSection(String title, String raw) {
-    final contentLines = <String>[];
+    final paragraphs = <String>[];
+    final currentParagraph = <String>[];
     final bullets = <String>[];
 
-    for (final rawLine in raw.split('\n')) {
-      final trimmed = rawLine.trim();
-      if (trimmed.isEmpty) continue;
-      final bulletMatch = RegExp(r'^(?:[-•*]|\d+\.)\s+(.+)$').firstMatch(trimmed);
-      if (bulletMatch != null) {
-        bullets.add(bulletMatch.group(1)!.trim());
-      } else {
-        contentLines.add(trimmed);
+    void flushParagraph() {
+      if (currentParagraph.isNotEmpty) {
+        paragraphs.add(currentParagraph.join('\n'));
+        currentParagraph.clear();
       }
     }
 
+    for (final rawLine in raw.split('\n')) {
+      final trimmed = rawLine.trim();
+      if (trimmed.isEmpty) {
+        flushParagraph();
+        continue;
+      }
+      final bulletMatch = RegExp(r'^(?:[-•*]|\d+\.)\s+(.+)$').firstMatch(trimmed);
+      if (bulletMatch != null) {
+        flushParagraph();
+        bullets.add(bulletMatch.group(1)!.trim());
+      } else {
+        currentParagraph.add(trimmed);
+      }
+    }
+    flushParagraph();
+
     return MonthlyInsightSection(
       title: title,
-      content: contentLines.join('\n'),
+      content: paragraphs.join('\n\n'),
       bullets: bullets,
     );
   }

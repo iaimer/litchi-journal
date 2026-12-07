@@ -1009,7 +1009,8 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
@@ -1023,17 +1024,25 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                   color: theme.colorScheme.onSurface,
                 ),
               ),
+              const SizedBox(width: 4),
+              Text(
+                '分钟',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w400,
+                  height: 1.0,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
               if (delta != null && delta != 0) ...[
-                const SizedBox(width: 5),
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    delta > 0 ? '+$delta' : '$delta',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: deltaColor,
-                    ),
+                const SizedBox(width: 6),
+                Text(
+                  delta > 0 ? '+$delta' : '$delta',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.0,
+                    color: deltaColor,
                   ),
                 ),
               ],
@@ -1179,67 +1188,105 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
             ),
             const SizedBox(height: 26),
           ],
-          for (final section in report.sections) ...[
-            Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    section.title,
-                    style: TextStyle(
-                      fontFamilyFallback: _serifFallback,
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w600,
-                      color: headingColor,
-                    ),
-                  ),
-                ),
-              ],
+          for (final section in report.sections)
+            _buildInsightSection(
+              section: section,
+              bodyStyle: bodyStyle,
+              headingColor: headingColor,
+              accent: accent,
             ),
-            const SizedBox(height: 8),
-            if (section.content.isNotEmpty)
-              Text(
-                section.content,
-                textAlign: TextAlign.justify,
-                style: bodyStyle,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInsightSection({
+    required MonthlyInsightSection section,
+    required TextStyle bodyStyle,
+    required Color headingColor,
+    required Color accent,
+  }) {
+    final paragraphs = _splitParagraphs(section.content);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
               ),
-            if (section.bullets.isNotEmpty) ...[
-              if (section.content.isNotEmpty) const SizedBox(height: 8),
-              for (final bullet in section.bullets)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 11, right: 10),
-                        child: Container(
-                          width: 4.5,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
-                          ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  section.title,
+                  style: TextStyle(
+                    fontFamilyFallback: _serifFallback,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w600,
+                    color: headingColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (var p = 0; p < paragraphs.length; p++) ...[
+            if (p > 0) const SizedBox(height: 12),
+            Text(
+              paragraphs[p],
+              textAlign: TextAlign.justify,
+              style: bodyStyle,
+            ),
+          ],
+          if (section.bullets.isNotEmpty) ...[
+            if (paragraphs.isNotEmpty) const SizedBox(height: 10),
+            for (var i = 0; i < section.bullets.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 22),
+                      child: Text(
+                        '${i + 1}.',
+                        style: bodyStyle.copyWith(
+                          fontFamilyFallback: _serifFallback,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                      Expanded(child: _buildBulletRichText(bullet, bodyStyle)),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _buildBulletRichText(
+                        section.bullets[i],
+                        bodyStyle,
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-            const SizedBox(height: 22),
+              ),
           ],
         ],
       ),
     );
+  }
+
+  List<String> _splitParagraphs(String raw) {
+    return raw
+        .split(RegExp(r'\n+'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList(growable: false);
   }
 
   Widget _buildBulletRichText(String raw, TextStyle baseStyle) {

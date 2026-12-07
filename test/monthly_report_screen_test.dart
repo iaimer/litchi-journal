@@ -129,13 +129,16 @@ Map<String, dynamic> _sampleReportPayload({
             'sections': [
               {
                 'title': '悄悄发生的变化',
-                'content': '从被外部节奏拉扯，慢慢走回自己做主。',
+                'content': '从被外部节奏拉扯，慢慢走回自己做主。\n\n也终于给晚间留出了收口。',
                 'bullets': <String>[],
               },
               {
                 'title': '下个月，可以轻轻试一试',
                 'content': '',
-                'bullets': ['**把多邻国往前挪一小段**：留给睡眠。'],
+                'bullets': [
+                  '**把多邻国往前挪一小段**：留给睡眠。',
+                  '**给晚间折腾留个收口**：到点存档。',
+                ],
               },
             ],
             'updatedAt': '2026-12-07T00:00:00.000Z',
@@ -227,11 +230,15 @@ void main() {
 
     expect(find.text('十一月'), findsOneWidget);
     expect(find.text('慢慢拿回节奏'), findsOneWidget);
-    // 纯分钟不显示单位
+    // 大数字旁带轻量「分钟」单位，正文按自然段渲染且建议带数字序号
     expect(find.text('174'), findsOneWidget);
     expect(find.text('+26'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
-    expect(find.textContaining('分钟'), findsNothing);
+    expect(find.text('分钟'), findsNWidgets(2));
+    expect(find.text('从被外部节奏拉扯，慢慢走回自己做主。'), findsOneWidget);
+    expect(find.text('也终于给晚间留出了收口。'), findsOneWidget);
+    expect(find.text('1.'), findsOneWidget);
+    expect(find.text('2.'), findsOneWidget);
 
     // 习惯名称与图标使用配置色
     final langLabel = tester.widget<Text>(find.text('英语打卡'));

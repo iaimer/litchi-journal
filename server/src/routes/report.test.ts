@@ -222,8 +222,11 @@ describe('monthly report routes & service', () => {
       '### 悄悄发生的变化',
       '这是我在 Obsidian 里手工润色过的一段话。',
       '',
+      '第二段记录了晚上十点前关机的尝试。',
+      '',
       '### 下个月，可以轻轻试一试',
-      '- **把多邻国往前挪一小段**：留给睡眠。',
+      '1. **把多邻国往前挪一小段**：留给睡眠。',
+      '- **给晚间折腾留个收口**：到点存档。',
       '',
     ].join('\n');
 
@@ -234,6 +237,13 @@ describe('monthly report routes & service', () => {
     expect(putRes.body.exists).toBe(true);
     expect(putRes.body.report.cover).toBe('Image-20261129-001.jpg');
     expect(putRes.body.report.moments).toHaveLength(2);
+    expect(putRes.body.report.sections[0].content).toBe(
+      '这是我在 Obsidian 里手工润色过的一段话。\n\n第二段记录了晚上十点前关机的尝试。',
+    );
+    expect(putRes.body.report.sections[1].bullets).toEqual([
+      '**把多邻国往前挪一小段**：留给睡眠。',
+      '**给晚间折腾留个收口**：到点存档。',
+    ]);
 
     const savedPath = getMonthlyReportPath(2026, 11);
     expect(existsSync(savedPath)).toBe(true);

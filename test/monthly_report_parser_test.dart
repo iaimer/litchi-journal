@@ -67,7 +67,9 @@ Hallucinated-999.jpg | 11 · 15 | 假照片 | AI 编造的文件名必须被过�
 Image-20261101-001.jpg | 11 · 01 | 客厅小剧场 | 姐弟俩拉着爸妈当观众。
 
 [悄悄发生的变化]
-前半月被额度与失眠拉扯，后半月把工具握回手里，也干脆放下了熬夜游戏。
+前半月被额度与失眠拉扯，后半月把工具握回手里。
+
+也干脆放下了熬夜游戏，睡眠慢慢稳了下来。
 
 [反复出现的模式]
 擅长优化外部摩擦，却习惯先撑住身体的疲惫；面对孩子则很有耐心。
@@ -76,8 +78,8 @@ Image-20261101-001.jpg | 11 · 01 | 客厅小剧场 | 姐弟俩拉着爸妈当�
 能随时接回来的语言学习节奏与清晰的 AI 使用边界。
 
 [下个月，可以轻轻试一试]
-- **把多邻国往前挪一小段**：让省出来的时间留给睡眠。
-- **给晚间折腾留一个收口**：到点存个档，明天接着来。
+1. **把多邻国往前挪一小段**：让省出来的时间留给睡眠。
+2. **给晚间折腾留一个收口**：到点存个档，明天接着来。
 ''';
 
       final parsed = parser.parseAIResponse(
@@ -100,12 +102,24 @@ Image-20261101-001.jpg | 11 · 01 | 客厅小剧场 | 姐弟俩拉着爸妈当�
         '正在起作用的支点',
         '下个月，可以轻轻试一试',
       ]);
+      expect(
+        parsed.sections.first.content,
+        '前半月被额度与失眠拉扯，后半月把工具握回手里。\n\n也干脆放下了熬夜游戏，睡眠慢慢稳了下来。',
+      );
       expect(parsed.sections.last.bullets, hasLength(2));
 
       expect(parsed.rawMarkdown, contains('type: monthly-report'));
       expect(parsed.rawMarkdown, contains('cover: "Image-20261129-001.jpg"'));
       expect(parsed.rawMarkdown, contains('![[Image-20261129-001.jpg]]'));
       expect(parsed.rawMarkdown, isNot(contains('Hallucinated-999.jpg')));
+      expect(
+        parsed.rawMarkdown,
+        contains('1. **把多邻国往前挪一小段**：让省出来的时间留给睡眠。'),
+      );
+      expect(
+        parsed.rawMarkdown,
+        contains('2. **给晚间折腾留一个收口**：到点存个档，明天接着来。'),
+      );
     });
 
     test('normalizes YYYY-MM-DD moment dates and strips heading prefixes from body text', () {

@@ -10,6 +10,7 @@ import '../models/diary_entry.dart';
 import '../models/gallery_result.dart';
 import '../models/history_month_result.dart';
 import '../models/habit_stats.dart';
+import '../models/monthly_report.dart';
 import '../models/tag_config.dart';
 import 'api_config.dart';
 import 'operation_id.dart';
@@ -890,6 +891,96 @@ class ApiClient {
         .whereType<Map<String, dynamic>>()
         .map(HabitDayRecord.fromJson)
         .toList();
+  }
+
+  /// 读取指定月份的月报（只读，不会在服务端创建文件）。
+  Future<MonthlyReportResponse> getMonthlyReport(String yearMonth) async {
+    _assertYearMonth(yearMonth);
+    final response = await _get('/api/v1/reports/monthly/$yearMonth');
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _statusMessage('读取月度洞察失败', response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    return MonthlyReportResponse.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  /// 获取用于 AI 生成月度洞察的当月聚合素材与前序月报摘要。
+  Future<MonthlyReportSource> getMonthlyReportSource(String yearMonth) async {
+    _assertYearMonth(yearMonth);
+    final response = await _get('/api/v1/reports/monthly/$yearMonth/source');
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _statusMessage('读取月度素材失败', response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    return MonthlyReportSource.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  /// 保存或覆盖指定月份的月报 Markdown。
+  Future<MonthlyReportData> saveMonthlyReport(
+    String yearMonth,
+    String markdown,
+  ) async {
+    _assertYearMonth(yearMonth);
+    final response = await _send(
+      () => _http.put(
+        Uri.parse('$_baseUrl/api/v1/reports/monthly/$yearMonth'),
+        headers: _headers,
+        body: jsonEncode({'markdown': markdown}),
+      ),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _statusMessage('保存月度洞察失败', response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final report = json['report'];
+    if (report is! Map<String, dynamic>) {
+      throw const FormatException('保存月报响应无效');
+    }
+    return MonthlyReportData.fromJson(report);
+  }
+
+  /// 切换月报主图封面并同步调整瞬间排序。
+  Future<MonthlyReportData> updateMonthlyReportCover(
+    String yearMonth,
+    String cover,
+  ) async {
+    _assertYearMonth(yearMonth);
+    final response = await _send(
+      () => _http.patch(
+        Uri.parse('$_baseUrl/api/v1/reports/monthly/$yearMonth/cover'),
+        headers: _headers,
+        body: jsonEncode({'cover': cover}),
+      ),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _statusMessage('更新月报主图失败', response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    final report = json['report'];
+    if (report is! Map<String, dynamic>) {
+      throw const FormatException('更新封面响应无效');
+    }
+    return MonthlyReportData.fromJson(report);
+  }
+
+  static void _assertYearMonth(String yearMonth) {
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(yearMonth)) {
+      throw ArgumentError.value(yearMonth, 'yearMonth', '月份格式必须为 YYYY-MM');
+    }
   }
 
   Future<http.Response> _get(String path) {

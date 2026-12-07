@@ -140,6 +140,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
           model: _modelController.text.trim(),
           polishPrompt: existing.polishPrompt,
           coachPrompt: existing.coachPrompt,
+          monthlyInsightPrompt: existing.monthlyInsightPrompt,
         ),
       );
       if (!mounted) return;

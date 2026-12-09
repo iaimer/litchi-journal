@@ -189,8 +189,6 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Text('快速选择预设', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 6,

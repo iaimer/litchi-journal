@@ -1041,7 +1041,7 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
     return FloraEmpty(
       name: FloraIcons.emptyPast,
       title: '还没有照片回忆',
-      message: '已有文字记录的日子，可以从右上角月历进入',
+      message: '',
       action: canLoadMore
           ? TextButton.icon(
               onPressed: _galleryLoadingMore
@@ -1059,7 +1059,13 @@ class _PastScreenState extends State<PastScreen> with WidgetsBindingObserver {
                   : const FloraIcon(FloraIcons.historyAction),
               label: Text(_galleryError == null ? '加载更早的照片' : '更多回忆加载失败，重试'),
             )
-          : null,
+          : Builder(
+              builder: (anchorContext) => TextButton.icon(
+                onPressed: () => FloraOrigin.run(anchorContext, _toggleCalendar),
+                icon: const FloraIcon(FloraIcons.calendar, size: 18),
+                label: const Text('查看月历'),
+              ),
+            ),
     );
   }
 

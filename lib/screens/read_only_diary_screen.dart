@@ -401,7 +401,7 @@ class _ReadOnlyDiaryScreenState extends State<ReadOnlyDiaryScreen>
       child: FloraEmpty(
         name: FloraIcons.emptyPast,
         title: '这一天还没有留下记录',
-        message: '点击右下角，为这一天补一条。',
+        message: '',
       ),
     );
   }

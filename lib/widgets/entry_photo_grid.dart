@@ -171,14 +171,7 @@ class _AddPhotoTile extends StatelessWidget {
               border: Border.all(color: theme.colorScheme.outlineVariant),
               borderRadius: BorderRadius.circular(FloraRadius.sm),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const FloraIcon(FloraIcons.add, size: 24),
-                const SizedBox(height: FloraSpacing.xs),
-                Text('添加照片', style: theme.textTheme.labelSmall),
-              ],
-            ),
+            child: const Center(child: FloraIcon(FloraIcons.add, size: 24)),
           ),
         ),
       ),

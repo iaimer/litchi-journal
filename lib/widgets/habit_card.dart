@@ -1383,18 +1383,20 @@ class _CompactHabitRow extends StatelessWidget {
             else
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 30),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    tileSubtitle ?? (checked ? '已完成' : '未打卡'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: subtitleColor,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
+                child: tileSubtitle == null
+                    ? null
+                    : Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          tileSubtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: subtitleColor,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
               ),
           ],
         ),

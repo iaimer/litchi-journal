@@ -74,16 +74,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
   List<MethodSetting> get _visibleMethods =>
       _settings.methodSettings.where((method) => !method.deleted).toList();
 
-  int get _domainCount => _visibleDomains.length;
-
-  int get _topicCount => _visibleDomains.fold(
-    0,
-    (count, domain) =>
-        count + domain.topics.where((topic) => !topic.deleted).length,
-  );
-
-  int get _methodCount => _visibleMethods.length;
-
   bool get _syncsServer => widget.tagRepository != null;
 
   bool get _hasEmptyVisibleDomain => _visibleDomains.any(
@@ -769,8 +759,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       padding: const EdgeInsets.symmetric(horizontal: FloraSpacing.lg),
       children: [
         const SizedBox(height: FloraSpacing.xs),
-        _buildSummary(theme),
-        const SizedBox(height: FloraSpacing.md),
         _buildAddButton(theme: theme, label: '＋ 添加领域', onTap: _addDomain),
         const SizedBox(height: FloraSpacing.md),
         ..._visibleDomains.map((domain) => _buildDomainCard(theme, domain)),
@@ -781,10 +769,12 @@ class _TagSettingsPageState extends State<TagSettingsPage>
     );
   }
 
-  Widget _buildSummary(ThemeData theme) {
-    return Text(
-      '共 $_domainCount 个领域 / $_topicCount 个主题 / $_methodCount 个方法',
-      style: theme.textTheme.bodySmall?.copyWith(
+  Widget _buildDisabledBadge(ThemeData theme) {
+    return Semantics(
+      label: '已停用',
+      child: FloraIcon(
+        FloraIcons.eyeOff,
+        size: 16,
         color: theme.colorScheme.onSurfaceVariant,
       ),
     );
@@ -856,12 +846,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
                               padding: const EdgeInsets.only(
                                 left: FloraSpacing.sm,
                               ),
-                              child: Text(
-                                '已停用',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
+                              child: _buildDisabledBadge(theme),
                             ),
                         ],
                       ),
@@ -974,13 +959,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
                   ),
                 ),
               ),
-              if (!topic.enabled)
-                Text(
-                  '已停用',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+              if (!topic.enabled) _buildDisabledBadge(theme),
             ],
           ),
         ),
@@ -995,8 +974,6 @@ class _TagSettingsPageState extends State<TagSettingsPage>
       padding: const EdgeInsets.symmetric(horizontal: FloraSpacing.lg),
       children: [
         const SizedBox(height: FloraSpacing.xs),
-        _buildSummary(theme),
-        const SizedBox(height: FloraSpacing.md),
         _buildAddButton(theme: theme, label: '＋ 添加方法', onTap: _addMethod),
         const SizedBox(height: FloraSpacing.md),
         if (_visibleMethods.isEmpty)
@@ -1004,7 +981,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
             padding: const EdgeInsets.symmetric(vertical: FloraSpacing.xl),
             child: Center(
               child: Text(
-                '暂无方法标签，点击上方按钮添加。',
+                '暂无方法标签',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -1046,13 +1023,7 @@ class _TagSettingsPageState extends State<TagSettingsPage>
                   ),
                 ),
               ),
-              if (!method.enabled)
-                Text(
-                  '已停用',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+              if (!method.enabled) _buildDisabledBadge(theme),
             ],
           ),
         ),

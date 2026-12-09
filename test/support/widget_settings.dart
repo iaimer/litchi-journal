@@ -41,7 +41,6 @@ void registerSettingsTests() {
 
       expect(find.text('AI 服务配置'), findsOneWidget);
       expect(find.text('启用 AI 润色'), findsOneWidget);
-      expect(find.text('快速选择预设'), findsOneWidget);
       expect(find.text('保存 AI 配置'), findsOneWidget);
     });
 

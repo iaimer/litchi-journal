@@ -8,7 +8,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -79,12 +81,12 @@ object FocusTimerNotificationManager {
         val habitKey = (payload["habitKey"] as? String)?.trim().orEmpty()
         val displayName =
             (payload["displayName"] as? String)?.trim().orEmpty().ifEmpty { "专注计时" }
+        val colorArgb = (payload["colorArgb"] as? Number)?.toInt() ?: 0
         val habitIconRes = habitIconResFor(habitKey)
-
-        val subtitle = when {
-            hasPendingSave -> "$displayName · 待保存"
-            isRunning -> "$displayName · 专注中"
-            else -> "$displayName · 已暂停"
+        val effectiveElapsedMs = if (runningBase != null) {
+            (SystemClock.elapsedRealtime() - runningBase).coerceAtLeast(0L)
+        } else {
+            elapsedSeconds * 1000L
         }
 
         val openTimerPending = createActivityPendingIntent(
@@ -106,6 +108,137 @@ object FocusTimerNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val notification = if (canPostLiveUpdate(manager)) {
+            buildLiveUpdateNotification(
+                context = context,
+                habitIconRes = habitIconRes,
+                displayName = displayName,
+                colorArgb = colorArgb,
+                isRunning = isRunning,
+                effectiveElapsedMs = effectiveElapsedMs,
+                hasPendingSave = hasPendingSave,
+                openTimerPending = openTimerPending,
+                openFinishPending = openFinishPending,
+                togglePending = togglePending,
+            )
+        } else {
+            buildLegacyCustomNotification(
+                context = context,
+                habitIconRes = habitIconRes,
+                displayName = displayName,
+                isRunning = isRunning,
+                elapsedSeconds = elapsedSeconds,
+                hasPendingSave = hasPendingSave,
+                runningBase = runningBase,
+                openTimerPending = openTimerPending,
+                openFinishPending = openFinishPending,
+                togglePending = togglePending,
+            )
+        }
+
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun canPostLiveUpdate(manager: NotificationManager): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return try {
+            manager.canPostPromotedNotifications()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun buildLiveUpdateNotification(
+        context: Context,
+        habitIconRes: Int,
+        displayName: String,
+        colorArgb: Int,
+        isRunning: Boolean,
+        effectiveElapsedMs: Long,
+        hasPendingSave: Boolean,
+        openTimerPending: PendingIntent,
+        openFinishPending: PendingIntent,
+        togglePending: PendingIntent,
+    ): Notification {
+        val formatted = formatElapsed((effectiveElapsedMs / 1000L).toInt())
+        val statusText = when {
+            hasPendingSave -> "待保存 · $formatted"
+            isRunning -> "专注中"
+            else -> "已暂停 · $formatted"
+        }
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(habitIconRes)
+            .setContentTitle(displayName)
+            .setContentText(statusText)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(openTimerPending)
+            .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            .apply {
+                if (colorArgb != 0) setColor(colorArgb)
+            }
+
+        if (Build.VERSION.SDK_INT >= 36) {
+            builder.setFlag(Notification.FLAG_PROMOTED_ONGOING, true)
+            if (isRunning && !hasPendingSave) {
+                val wallBase = System.currentTimeMillis() - effectiveElapsedMs
+                builder
+                    .setShowWhen(true)
+                    .setWhen(wallBase)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(false)
+            } else {
+                builder
+                    .setShowWhen(false)
+                    .setUsesChronometer(false)
+                    .setShortCriticalText(formatted)
+            }
+        }
+
+        if (!hasPendingSave) {
+            val toggleIcon = if (isRunning) {
+                R.drawable.ic_focus_live_pause
+            } else {
+                R.drawable.ic_focus_live_play
+            }
+            val toggleTitle = if (isRunning) "暂停" else "继续"
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, toggleIcon),
+                    toggleTitle,
+                    togglePending,
+                ).build(),
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, R.drawable.ic_focus_live_stop),
+                    "停止",
+                    openFinishPending,
+                ).build(),
+            )
+        }
+        return builder.build()
+    }
+
+    private fun buildLegacyCustomNotification(
+        context: Context,
+        habitIconRes: Int,
+        displayName: String,
+        isRunning: Boolean,
+        elapsedSeconds: Int,
+        hasPendingSave: Boolean,
+        runningBase: Long?,
+        openTimerPending: PendingIntent,
+        openFinishPending: PendingIntent,
+        togglePending: PendingIntent,
+    ): Notification {
+        val subtitle = when {
+            hasPendingSave -> "$displayName · 待保存"
+            isRunning -> "$displayName · 专注中"
+            else -> "$displayName · 已暂停"
+        }
         val views = RemoteViews(context.packageName, R.layout.notification_focus_timer).apply {
             setTextViewText(R.id.focus_subtitle, subtitle)
 
@@ -143,7 +276,7 @@ object FocusTimerNotificationManager {
             setOnClickPendingIntent(R.id.focus_btn_finish, openFinishPending)
         }
 
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        return Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(habitIconRes)
             .setContentTitle(subtitle)
             .setContentText(formatElapsed(elapsedSeconds))
@@ -156,8 +289,6 @@ object FocusTimerNotificationManager {
             .setCustomContentView(views)
             .setCustomBigContentView(views)
             .build()
-
-        manager.notify(NOTIFICATION_ID, notification)
     }
 
     fun repostLastIfAny(context: Context) {

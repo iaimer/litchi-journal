@@ -61,6 +61,7 @@ class MethodChannelFocusTimerNotificationBridge
       await _channel.invokeMethod<void>('show', {
         'habitKey': session.habitKey,
         'displayName': session.displayName,
+        'colorArgb': session.colorArgb,
         'isRunning': session.isRunning,
         'elapsedSeconds': safeElapsed,
         'hasPendingSave': session.hasPendingSave,

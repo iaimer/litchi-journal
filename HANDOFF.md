@@ -1,5 +1,11 @@
 # 当前交接
 
+## 1.12.1 内部发布（2026-12-09）
+
+功能分支 `feat/focus-timer-fluid-cloud-20261209` 已完成 `1.12.1+64` 内部发布构建、文档同步（`pubspec.yaml`、`CHANGELOG.md`、`README.md`、`HANDOFF.md`）与分支提交（待合并与推送）。主要改动：专注计时器接入 Android 16+ / ColorOS 流体云（`AndroidManifest.xml` 声明 `POST_PROMOTED_NOTIFICATIONS`、`FocusTimerNotificationManager.kt` 在 `canPostPromotedNotifications()` 为真时使用标准模板 + `FLAG_PROMOTED_ONGOING` + 原生 `Chronometer`），状态栏显示居中流体云胶囊（习惯图标 + 实时跳动计时），下拉与锁屏展示置顶流体云卡片（3 个新 `24dp` 圆角图标 `ic_focus_live_*.xml` + 「暂停 / 继续」「停止」控制按钮，并透传 `colorArgb`）；修复 `MainActivity.onResume()` 重发通知时未复用 `chronometerBaseOverride` 导致流体云计时倒退的问题；不支持或未开启「流体云显示实时活动」权限的设备保留原有 `DecoratedCustomViewStyle` 圆形按钮通知条作为降级兜底。`flutter analyze`（0 issues）、全量 1633 项 Flutter 测试、`git diff --check` 与独立 `ponytail-review` / `code-review` 双评审均通过，PLG110 真机已实测胶囊与展开图文按钮效果（纯客户端改动，无服务端变更）。
+
+交付文件 `/Users/yezi/Documents/ChatGPT/荔枝日记/output/荔枝日记-1.12.1-内部发布版.apk`，65,871,919 字节，SHA-256 `a06d206f7dc78be449c9415bc8fd85e9541f50af07f45a8065c93c2e93ce1c31`。包名 `com.example.litchi_journal_flutter`、versionCode 64、versionName `1.12.1`，V2 签名证书 SHA-256 `4b15b79943c8e123ab288bfcb76e6235d59cc265b9e56e40660eb69af499c433`（与既有内部包一致），包内 CHANGELOG 校验通过。构建仅有既有 Kotlin 插件兼容提示。
+
 ## 1.12.0 内部发布（2026-12-07）
 
 功能分支 `feat/monthly-insight-20261207` 已完成 `1.12.0+63` 内部发布构建与文档同步（`pubspec.yaml`、`CHANGELOG.md`、`README.md`、`PLAN.md`、`HANDOFF.md`、`DESIGN.md` 已更新），即将 squash 合并至 `main` 并推送远端。主要改动：新增杂志风「月度洞察」端到端能力——过往页顶栏书本图标进入专刊视图；顶部衬线月份与主题副标题、从当前封面主图提取 WCAG ≥ 4.5:1 低饱和主题色（无图或近似灰回退暖桃棕 `#935A50`／`#E5A99F`）、柔光羽化封面叠加最多 3 张横向瞬间卡片（点击展开记忆短句，右上 `#F5B2C5` 星标原地切换主图且不重跑 AI 或覆盖手工润色正文）；中段以无边框上下细线展示纯分钟大字统计与基线旁轻量「分钟」单位、上月对比变化及各习惯本色图标名称；下段展示温柔克制 500–600 字多自然段长文（段间 `12dp`）、`1.` / `2.` 数字序号建议、引语与底部 `YYYY · 这一年` 十二个月总览弹层；支持最近最多 3 份历史月报跨月温柔对照及设置页自定义与恢复默认「月度洞察提示词」；服务端新增 `/api/v1/reports/monthly/:yearMonth`（`GET` / `source` / `PUT` / `PATCH cover`），原子写入 `01.日记/YYYY/MM.MonthName/YYYY-MM-月报.md` 且绝不污染月历、画廊与习惯统计。`flutter analyze`（0 issues）、全量 1633 项 Flutter 测试、服务端 17 个文件 211 项测试与 `tsc` 构建、`git diff --check` 与独立 `ponytail-review` / `code-review` 双评审均通过；用户已在 Mac mini 同步服务端并于 PLG110 真机联调确认初次生成、再次生成及后台原文同步均正常，并据此补充了轻量单位、数字序号建议与多自然段拆分排版。
